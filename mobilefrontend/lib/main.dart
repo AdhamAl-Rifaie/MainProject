@@ -1,121 +1,360 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-void main() {
-  runApp(const MyApp());
-}
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import 'app_theme.dart';
+import 'auth_api.dart';
+import 'onboarding.dart';
+import 'shop.dart';
+
+void main() => runApp(const MyApp());
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      title: 'أجزخانة',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('ar', 'EG'),
+      supportedLocales: const [Locale('ar', 'EG')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: appTheme,
+      home: const AccountScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class AccountScreen extends StatefulWidget {
+  const AccountScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<AccountScreen> createState() => _AccountScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _AccountScreenState extends State<AccountScreen> {
+  static const _apiBase = String.fromEnvironment('API_BASE_URL');
+  static const _storageKey = 'pharmacy-marketplace.token.$_apiBase';
+  static const _storage = FlutterSecureStorage();
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+  final _client = http.Client();
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  late final _api = AuthApi(_client, baseUrl: _apiBase);
+  late final AppLifecycleListener _lifecycle;
+  Timer? _heartbeat;
+  String? _token;
+  String? _userName;
+  String? _error;
+  bool _registering = false;
+  bool _busy = true;
+  bool _checking = false;
+  bool _showAuth = false;
+  bool _demo = false;
+  bool _browsing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: _startHeartbeat,
+      onHide: () => _heartbeat?.cancel(),
+      onPause: () => _heartbeat?.cancel(),
+    );
+    unawaited(_restore());
+  }
+
+  @override
+  void dispose() {
+    _heartbeat?.cancel();
+    _lifecycle.dispose();
+    _client.close();
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restore() => _run(() async {
+    _token = await _storage.read(key: _storageKey);
+    await _checkSession(showNetworkError: true);
+    _startHeartbeat(checkNow: false);
+  });
+
+  void _startHeartbeat({bool checkNow = true}) {
+    _heartbeat?.cancel();
+    if (!mounted || _token == null || _userName == null) return;
+    if (checkNow) unawaited(_checkSession());
+    _heartbeat = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) => unawaited(_checkSession()),
+    );
+  }
+
+  Future<void> _checkSession({bool showNetworkError = false}) async {
+    final token = _token;
+    if (token == null || _checking) return;
+    _checking = true;
+    try {
+      final result = await _api.currentUser(token);
+      if (mounted && _token == token) {
+        setState(() => _userName = result['user']['name'] as String);
+      }
+    } on AuthFailure catch (error) {
+      if (_token == token && error.sessionEnded) {
+        await _clearSession();
+        if (mounted) setState(() => _error = _localizedError(error));
+      } else if (showNetworkError) {
+        rethrow;
+      }
+    } catch (_) {
+      if (showNetworkError) rethrow;
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    await _run(() async {
+      final email = _email.text.trim();
+      final password = _password.text;
+      final result = _registering
+          ? await _api.register(_name.text.trim(), email, password)
+          : await _api.signIn(email, password);
+      final token = result['token'] as String;
+      await _storage.write(key: _storageKey, value: token);
+      if (!mounted) return;
+      _password.clear();
+      setState(() {
+        _token = token;
+        _userName = result['user']['name'] as String;
+      });
+      _startHeartbeat(checkNow: false);
     });
+  }
+
+  Future<void> _signOut() => _run(() async {
+    final token = _token;
+    if (token != null) {
+      try {
+        await _api.signOut(token);
+      } on AuthFailure catch (error) {
+        if (!error.sessionEnded) rethrow;
+      }
+    }
+    await _clearSession();
+  });
+
+  Future<void> _clearSession() async {
+    await _storage.delete(key: _storageKey);
+    _heartbeat?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _token = null;
+      _userName = null;
+    });
+  }
+
+  Future<void> _run(Future<void> Function() operation) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await operation();
+    } on AuthFailure catch (error) {
+      if (mounted) _setError(_localizedError(error));
+    } catch (_) {
+      if (mounted) {
+        _setError('تعذّر الاتصال. حاول مرة أخرى.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _setError(String message) {
+    setState(() => _error = message);
+    if (_userName != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  String _localizedError(AuthFailure error) {
+    if (error.sessionEnded) return 'انتهت الجلسة. سجّل الدخول مرة أخرى.';
+    return switch (error.statusCode) {
+      429 => 'محاولات كثيرة. جرّب مرة أخرى بعد دقيقة.',
+      422 when _registering =>
+        'تعذّر إنشاء الحساب. تأكّد من البيانات أو سجّل الدخول.',
+      422 => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+      null => 'عنوان خادم التطبيق غير مهيأ.',
+      _ => 'تعذّر إتمام الطلب. حاول مرة أخرى.',
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    if (_demo || _browsing || _userName != null) {
+      return ShopScreen(
+        key: ValueKey((_demo, _browsing)),
+        userName: _userName ?? 'زائر أجزخانة',
+        api: _demo ? null : _api,
+        isGuest: _browsing,
+        onExit: _demo || _browsing
+            ? () => setState(() {
+                _demo = false;
+                _browsing = false;
+              })
+            : () {
+                if (!_busy) unawaited(_signOut());
+              },
+      );
+    }
+
+    if (!_showAuth && _token == null) {
+      return WelcomeScreen(
+        onBrowse: _apiBase.isEmpty
+            ? null
+            : () => setState(() => _browsing = true),
+        onDemo: () => setState(() => _demo = true),
+        onSignIn: () => setState(() {
+          _showAuth = true;
+          _error = null;
+        }),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('أجزخانة'),
+        leading: IconButton(
+          icon: const BackButtonIcon(),
+          tooltip: 'الرجوع للرئيسية',
+          onPressed: _token != null
+              ? null
+              : () => setState(() {
+                  _showAuth = false;
+                  _registering = false;
+                  _password.clear();
+                }),
+        ),
       ),
       body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_busy) const LinearProgressIndicator(),
+                if (_error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      error,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (_token != null) ...[
+                  const Text('أعد الاتصال للتحقق من جلستك.', style: bodyMuted),
+                  FilledButton(
+                    onPressed: _busy ? null : _restore,
+                    child: const Text('حاول مرة أخرى'),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : _signOut,
+                    child: const Text('تسجيل الخروج'),
+                  ),
+                ] else
+                  _credentials(context),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _credentials(BuildContext context) {
+    return Form(
+      key: _form,
+      child: AutofillGroup(
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('You have pushed the button this many times:'),
             Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+              _registering ? 'إنشاء حساب بالبريد' : 'تسجيل الدخول',
+              style: heading,
+            ),
+            const SizedBox(height: 8),
+            const Text('أدخل بريدك الإلكتروني وكلمة المرور.', style: bodyMuted),
+            const SizedBox(height: 16),
+            if (_registering)
+              TextFormField(
+                controller: _name,
+                autofillHints: const [AutofillHints.name],
+                decoration: const InputDecoration(labelText: 'الاسم'),
+                validator: (value) =>
+                    value!.trim().isEmpty ? 'أدخل اسمك.' : null,
+              ),
+            if (_registering) const SizedBox(height: 10),
+            TextFormField(
+              controller: _email,
+              autofillHints: const [AutofillHints.email],
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
+              validator: (value) =>
+                  value!.trim().isEmpty ? 'أدخل بريدك الإلكتروني.' : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _password,
+              autofillHints: [
+                _registering
+                    ? AutofillHints.newPassword
+                    : AutofillHints.password,
+              ],
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'كلمة المرور'),
+              validator: (value) {
+                if (value!.isEmpty) return 'أدخل كلمة المرور.';
+                if (_registering && value.length < 8) {
+                  return 'استخدم ٨ أحرف على الأقل.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _busy ? null : _submit,
+              child: Text(_registering ? 'إنشاء الحساب' : 'دخول'),
+            ),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _registering = !_registering;
+                      _error = null;
+                      _password.clear();
+                    }),
+              child: Text(
+                _registering ? 'العودة لتسجيل الدخول' : 'إنشاء حساب بالبريد',
+              ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }

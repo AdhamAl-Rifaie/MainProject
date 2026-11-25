@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
@@ -14,18 +13,13 @@ class StoreProductRequest extends FormRequest
 
     public function rules(): array
     {
-        $rules = [
+        return [
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
             'quantity' => 'required|integer|min:0',
             'image' => 'nullable|string',
+            'pharmacy_id' => 'prohibited',
         ];
-
-        $rules['pharmacy_id'] = $this->user()?->role === User::ROLE_DEVELOPER
-            ? 'required|integer|exists:pharmacies,id'
-            : 'prohibited';
-
-        return $rules;
     }
 }

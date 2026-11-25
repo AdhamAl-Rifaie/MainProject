@@ -1,56 +1,45 @@
 <?php
 
-namespace App\Http\Controllers\Api;
+namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Listings\Services\ProductService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
-use App\Services\ProductService;
+use App\Http\Resources\ProductResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
-    protected $productService;
+    public function __construct(private ProductService $productService) {}
 
-    public function __construct(ProductService $productService)
-    {
-        $this->productService = $productService;
-    }
-
-    // Add Product
-    public function store(StoreProductRequest $request)
+    public function store(StoreProductRequest $request): JsonResponse
     {
         $product = $this->productService->store(
             $request->validated(),
-            $request->user()
+            $request->user(),
+            $request->header('X-Pharmacy-ID'),
         );
-
-        if (! $product) {
-            return response()->json([
-                'message' => 'You are not assigned to a pharmacy',
-            ], 403);
-        }
 
         return response()->json([
             'message' => 'Product created successfully',
-            'product' => $product,
+            'product' => ProductResource::make($product),
         ], 201);
     }
 
-    // Get Products
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
-        $products = $this->productService->index($request->user());
+        $products = $this->productService->index($request->user(), $request->header('X-Pharmacy-ID'));
 
         return response()->json([
-            'products' => $products,
+            'products' => ProductResource::collection($products),
         ]);
     }
 
-    public function show(Request $request, string $id): JsonResponse
+    public function show(Request $request, string $productId): JsonResponse
     {
-        $product = $this->productService->show($id, $request->user());
+        $product = $this->productService->show($productId, $request->user(), $request->header('X-Pharmacy-ID'));
 
         if (! $product) {
             return response()->json([
@@ -59,17 +48,17 @@ class ProductController extends Controller
         }
 
         return response()->json([
-            'product' => $product,
+            'product' => ProductResource::make($product),
         ]);
     }
 
-    // Update Product
-    public function update(UpdateProductRequest $request, $id)
+    public function update(UpdateProductRequest $request, string $productId): JsonResponse
     {
         $product = $this->productService->update(
             $request->validated(),
-            $id,
-            $request->user()
+            $productId,
+            $request->user(),
+            $request->header('X-Pharmacy-ID'),
         );
 
         if (! $product) {
@@ -80,16 +69,16 @@ class ProductController extends Controller
 
         return response()->json([
             'message' => 'Product updated successfully',
-            'product' => $product,
+            'product' => ProductResource::make($product),
         ]);
     }
 
-    // Delete Product
-    public function destroy(Request $request, $id)
+    public function destroy(Request $request, string $productId): JsonResponse
     {
         $deleted = $this->productService->destroy(
-            $id,
-            $request->user()
+            $productId,
+            $request->user(),
+            $request->header('X-Pharmacy-ID'),
         );
 
         if (! $deleted) {

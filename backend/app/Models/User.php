@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -16,6 +16,12 @@ class User extends Authenticatable
 
     public const ROLE_OWNER = 'owner';
 
+    public const ROLE_STAFF = 'pharmacy_staff';
+
+    public const ROLE_ADMIN = 'admin';
+
+    public const ROLE_CUSTOMER = 'customer';
+
     protected $fillable = [
         'name',
         'email',
@@ -26,6 +32,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'pharmacy_id',
+        'session_version',
+        'last_active_at',
     ];
 
     protected function casts(): array
@@ -33,6 +42,9 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'suspended_at' => 'datetime',
+            'last_active_at' => 'datetime',
+            'session_version' => 'integer',
         ];
     }
 
@@ -41,8 +53,10 @@ class User extends Authenticatable
         return $this->role === self::ROLE_DEVELOPER;
     }
 
-    public function pharmacy(): BelongsTo
+    public function pharmacies(): BelongsToMany
     {
-        return $this->belongsTo(Pharmacy::class);
+        return $this->belongsToMany(Pharmacy::class, 'pharmacy_memberships')
+            ->withPivot('role')
+            ->withTimestamps();
     }
 }

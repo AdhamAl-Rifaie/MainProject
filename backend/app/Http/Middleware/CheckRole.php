@@ -22,7 +22,7 @@ class CheckRole
             ], 401);
         }
 
-        if (! $user->isDeveloper() && ! in_array($user->role, $roles, true)) {
+        if (! in_array($user->role, $roles, true)) {
             return response()->json([
                 'message' => 'Unauthorized',
             ], 403);

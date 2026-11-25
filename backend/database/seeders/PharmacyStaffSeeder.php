@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Pharmacy;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 class PharmacyStaffSeeder extends Seeder
@@ -25,11 +24,15 @@ class PharmacyStaffSeeder extends Seeder
             'elEzaby@example.com'
         )->firstOrFail();
 
-        User::updateOrCreate(['email' => $email], [
+        $user = User::firstOrCreate(['email' => $email], [
             'name' => $name,
-            'password' => Hash::make($password),
-            'role' => 'pharmacy_staff',
-            'pharmacy_id' => $pharmacy->id,
+            'password' => $password,
+            'role' => User::ROLE_STAFF,
         ]);
+        if ($user->role !== User::ROLE_STAFF || $user->suspended_at !== null) {
+            throw new RuntimeException('The configured seed account is not an enabled staff account.');
+        }
+
+        $pharmacy->users()->syncWithoutDetaching([$user->id => ['role' => User::ROLE_STAFF]]);
     }
 }

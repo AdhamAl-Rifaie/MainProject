@@ -1,30 +1,359 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mobilefrontend/auth_api.dart';
+import 'package:mobilefrontend/catalog_item.dart';
 import 'package:mobilefrontend/main.dart';
+import 'package:mobilefrontend/shop.dart';
+import 'package:mobilefrontend/shop_demo.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('Catalog sends only the final query after 500 ms of inactivity', (
+    tester,
+  ) async {
+    final queries = <String>[];
+    final api = AuthApi(
+      MockClient((request) async {
+        final query = request.url.queryParameters['q'];
+        if (query != null) queries.add(query);
+        return http.Response(
+          '{"data":[{"name":"${query == null ? 'First page' : 'Database result'}","product_type":"medicine"}],"links":{"next":null}}',
+          200,
+        );
+      }),
+      baseUrl: 'https://example.test/api/v1',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShopScreen(userName: 'Guest', api: api, onExit: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('أقرب الصيدليات في المحلة الكبرى'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'pan');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(queries, isEmpty);
+    await tester.enterText(find.byType(TextField), 'panadol');
+    await tester.pump(const Duration(milliseconds: 499));
+    expect(queries, isEmpty);
+    expect(find.text('First page'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(queries, ['panadol']);
+    expect(find.text('Database result'), findsOneWidget);
+    expect(find.text('First page'), findsNothing);
+  });
+
+  testWidgets('Catalog product opens a sortable comparison preview', (
+    tester,
+  ) async {
+    final api = AuthApi(
+      MockClient(
+        (_) async => http.Response(
+          '{"data":[{"name":"Catalog product","product_type":"medicine"}],"links":{"next":null}}',
+          200,
+        ),
+      ),
+      baseUrl: 'https://example.test/api/v1',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShopScreen(userName: 'Guest', api: api, onExit: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Catalog product'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Catalog product'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'قارن الأسعار'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catalog product'), findsOneWidget);
+    expect(
+      find.text('عروض تجريبية · الصيدليات والأسعار افتراضية'),
+      findsOneWidget,
+    );
+    expect(find.text('أضف للسلة'), findsNothing);
+    expect(find.byType(CountControl), findsNothing);
+
+    final nearer = find.text('صيدلية مسار');
+    final cheaper = find.text('صيدلية المنارة');
+    expect(
+      tester.getTopLeft(cheaper).dy,
+      lessThan(tester.getTopLeft(nearer).dy),
+    );
+    expect(find.text('شكري القوتلي · 0.4 كم'), findsOneWidget);
+    await tester.tap(find.text('الأقرب'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(nearer).dy,
+      lessThan(tester.getTopLeft(cheaper).dy),
+    );
+  });
+
+  testWidgets('Comparison with no offers shows an empty state', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: CompareScreen(
+          item: CatalogItem('Unlisted product', '', 'medicine'),
+          offers: [],
+          quantity: 1,
+        ),
+      ),
+    );
+    expect(find.text('Unlisted product'), findsOneWidget);
+    expect(find.text('لا توجد عروض متاحة لهذا المنتج حاليًا.'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text('عرض السلة'), findsNothing);
+  });
+
+  testWidgets(
+    'Slow search keeps the previous results beside a delayed spinner',
+    (tester) async {
+      final pending = Completer<http.Response>();
+      final api = AuthApi(
+        MockClient((request) async {
+          if (request.url.queryParameters.containsKey('q')) {
+            return pending.future;
+          }
+          return http.Response(
+            '{"data":[{"name":"Previous result","product_type":"medicine"}],"links":{"next":null}}',
+            200,
+          );
+        }),
+        baseUrl: 'https://example.test/api/v1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShopScreen(userName: 'Guest', api: api, onExit: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'missing');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 999));
+      expect(find.text('Previous result'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('Previous result'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      pending.complete(http.Response('{"data":[],"links":{"next":null}}', 200));
+      await tester.pumpAndSettle();
+      expect(find.text('Previous result'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('لم نجد نتيجة للبحث.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Search back restores Home and ignores a pending search response',
+    (tester) async {
+      final pending = Completer<http.Response>();
+      final api = AuthApi(
+        MockClient((request) async {
+          if (request.url.queryParameters.containsKey('q')) {
+            return pending.future;
+          }
+          return http.Response(
+            '{"data":[{"name":"Home item","product_type":"medicine"}],"links":{"next":null}}',
+            200,
+          );
+        }),
+        baseUrl: 'https://example.test/api/v1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShopScreen(userName: 'Guest', api: api, onExit: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'panadol');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('البحث'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('محتاج إيه النهاردة؟'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Home item'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Home item'), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+
+      pending.complete(
+        http.Response(
+          '{"data":[{"name":"Stale result","product_type":"medicine"}],"links":{"next":null}}',
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Home item'), findsOneWidget);
+      expect(find.text('Stale result'), findsNothing);
+    },
+  );
+
+  testWidgets('Welcomes in Arabic and supports email registration', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(
+      Directionality.of(tester.element(find.text('أجزخانة'))),
+      TextDirection.rtl,
+    );
+    await tester.tap(find.text('عندك حساب بالفعل؟ تسجيل الدخول'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'دخول'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'إنشاء حساب بالبريد'));
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.widgetWithText(TextFormField, 'الاسم'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'إنشاء الحساب'), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('Demo verification shows errors and enters the RTL shop', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إنشاء حساب جديد'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '١٠٠٠٠٠٠٠٠٠');
+    await tester.tap(find.text('إرسال كود التحقق'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '000000');
+    await tester.tap(find.text('تأكيد الكود'));
+    await tester.pumpAndSettle();
+    expect(find.text('الكود غلط، حاول تاني'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('تأكيد الكود'));
+    await tester.pumpAndSettle();
+    expect(find.text('محتاج إيه النهاردة؟'), findsOneWidget);
+    expect(find.text('نسخة تجريبية'), findsOneWidget);
+  });
+
+  testWidgets('Demo supports cart, price comparison, checkout and tracking', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تصفح النسخة التجريبية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'السلة'));
+    await tester.pumpAndSettle();
+    expect(find.text('السلة فاضية'), findsOneWidget);
+    await tester.tap(find.text('ابدأ التسوق'));
+    await tester.pumpAndSettle();
+    final item = find.text('دواء تجريبي');
+    await tester.ensureVisible(item);
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قارن الأسعار').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أضف للسلة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('عرض السلة (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('تأكيد الطلب التجريبي'));
+    await tester.pumpAndSettle();
+    expect(find.text('تم تأكيد طلبك التجريبي'), findsOneWidget);
+    await tester.tap(find.text('تتبّع الطلب'));
+    await tester.pumpAndSettle();
+    expect(find.text('تم استلام الطلب'), findsOneWidget);
+  });
+
+  testWidgets('El Mahalla offers can rank by price or distance', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تصفح النسخة التجريبية'));
+    await tester.pumpAndSettle();
+
+    final closest = find.text('صيدلية مسار');
+    final cheapest = find.text('صيدلية المنارة');
+    await tester.tap(closest);
+    await tester.pumpAndSettle();
+    expect(find.text('المنتجات المدرجة للتجربة'), findsOneWidget);
+    expect(find.text('شراب تجريبي'), findsOneWidget);
+    expect(find.text('منتج أطفال تجريبي'), findsNothing);
+
+    await tester.tap(find.text('دواء تجريبي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'قارن الأسعار'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(cheapest).dy,
+      lessThan(tester.getTopLeft(closest).dy),
+    );
+    expect(find.text('55 ج.م'), findsOneWidget);
+    expect(find.text('شكري القوتلي · 0.4 كم'), findsOneWidget);
+    expect(find.text('صيدلية السنابل'), findsNothing);
+
+    await tester.tap(find.text('الأقرب'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(closest).dy,
+      lessThan(tester.getTopLeft(cheapest).dy),
+    );
+    await tester.tap(find.text('أضف للسلة').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شراب تجريبي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'قارن الأسعار'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أضف للسلة').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('اختَر نفس صيدلية السلة أو أفرغ السلة أولًا.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('الأقرب'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أضف للسلة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('عرض السلة (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('62 ج.م للعبوة'), findsOneWidget);
+    expect(find.text('84 ج.م للعبوة'), findsOneWidget);
+    expect(find.text('تأكيد الطلب التجريبي · 161 ج.م'), findsOneWidget);
   });
 }

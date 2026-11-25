@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\CheckRole;
+use App\Http\Middleware\EnsureAccountAccess;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use App\Http\Middleware\CheckRole;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -13,10 +15,14 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-   ->withMiddleware(function (Middleware $middleware): void {
-    $middleware->alias([
-        'role' => CheckRole::class,
-    ]);
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->throttleApi();
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureAccountAccess::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, CheckRole::class);
+        $middleware->alias([
+            'role' => CheckRole::class,
+            'account.active' => EnsureAccountAccess::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

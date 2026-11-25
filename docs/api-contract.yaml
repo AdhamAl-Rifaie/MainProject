@@ -1,0 +1,771 @@
+openapi: 3.1.0
+info:
+  title: AGZAKHANA identity, pharmacy management and catalog
+  version: 1.0.0
+  description: >
+    Identity and pharmacy-local routes also accept the existing /api prefix.
+    Canonical catalog and Stage P pharmacy routes are available under /api/v1.
+    Browser dashboard sessions use separate same-origin web routes.
+    Authenticated requests use a bearer token. The API allows 120 requests
+    per minute per authenticated user or guest IP. Sign-in and registration
+    additionally allow 20 per IP and 5 per email/IP pair per minute.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /register:
+    post:
+      security: []
+      summary: Register a customer and issue a bearer token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: {type: string}
+                email: {type: string, format: email}
+                password: {type: string, minLength: 8}
+                password_confirmation: {type: string}
+      responses:
+        '201': {$ref: '#/components/responses/IssuedToken'}
+        '422': {description: Invalid registration}
+        '429': {$ref: '#/components/responses/Throttle'}
+  /login:
+    post:
+      security: []
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/IssuedToken'}
+        '422': {description: Invalid credentials or disabled account}
+        '429': {$ref: '#/components/responses/Throttle'}
+  /user:
+    get:
+      summary: Return the current user and record customer activity
+      responses:
+        '200': {description: Object with status and user}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /logout:
+    post:
+      summary: Revoke the current token
+      responses:
+        '200': {description: Signed out}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /tokens:
+    get:
+      summary: List the caller's token IDs and metadata
+      responses:
+        '200': {description: 'Object containing tokens with id, name, created_at and last_used_at'}
+    delete:
+      summary: Revoke all of the caller's mobile/API tokens
+      responses:
+        '204': {description: Revoked}
+  /tokens/{token}:
+    parameters:
+      - {name: token, in: path, required: true, schema: {type: integer}}
+    delete:
+      summary: Revoke a single token belonging to the caller
+      responses:
+        '204': {description: Revoked}
+        '404': {description: Token unavailable to caller}
+  /my-pharmacies:
+    get:
+      summary: Paginate the caller's pharmacy memberships with local roles and pharmacy statuses
+      responses:
+        '200': {description: Paginated membership result}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /my-pharmacy:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+      summary: Retrieve a pharmacy the caller is assigned to
+      responses:
+        '200': {description: Object containing the selected pharmacy and the caller's local membership}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+  /pharmacy/dashboard:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+      summary: Retrieve the assigned pharmacy for a staff, owner or pharmacy admin dashboard
+      responses:
+        '200': {description: Object containing the selected pharmacy and the caller's local membership}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /owner/dashboard:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+      summary: Retrieve the selected pharmacy the caller owns
+      responses:
+        '200': {description: Object containing the selected pharmacy and the caller's local membership}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /pharmacies/{pharmacy}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    post:
+      summary: Confirm a pending pharmacy as its assigned owner
+      responses:
+        '200': {description: Active pharmacy with confirmed_at and confirmed_by}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Developer must return the suspended pharmacy to pending first}
+  /developer/dashboard:
+    get:
+      summary: Return aggregate marketplace totals for a developer
+      description: >
+        Online and active customers are enabled customer accounts seen within 5 minutes
+        and 30 days respectively. Pharmacy counts exclude removed pharmacies. The
+        total_products count includes retained records from removed pharmacies.
+      responses:
+        '200':
+          description: User, customer, pharmacy and product totals
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_users: {type: integer}
+                  total_customers: {type: integer}
+                  enabled_customers: {type: integer}
+                  active_customers: {type: integer}
+                  online_customers: {type: integer}
+                  total_pharmacies: {type: integer}
+                  active_pharmacies: {type: integer}
+                  pending_pharmacies: {type: integer}
+                  suspended_pharmacies: {type: integer}
+                  total_products: {type: integer}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /developer/pharmacies:
+    get:
+      summary: List pharmacies for a developer
+      responses:
+        '200': {description: Paginated pharmacies}
+    post:
+      summary: Add a pending pharmacy as a developer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, address]
+              properties:
+                name: {type: string}
+                address: {type: string}
+                email: {type: [string, 'null'], format: email}
+                phone: {type: [string, 'null']}
+      responses:
+        '201': {description: Pending pharmacy}
+        '422': {description: Invalid pharmacy details}
+  /developer/pharmacies/{pharmacy}:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    delete:
+      summary: Archive a pharmacy and preserve its products
+      responses:
+        '204': {description: Archived}
+  /developer/pharmacies/{pharmacy}/status:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    patch:
+      summary: Suspend a pharmacy or reopen it for owner confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {enum: [pending, suspended]}
+      responses:
+        '200': {description: Updated pharmacy}
+        '409': {description: Active pharmacy must be suspended before reopening}
+  /developer/pharmacies/{pharmacy}/staff:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    get:
+      summary: List assigned accounts and their local roles
+      responses:
+        '200': {description: Paginated assigned accounts}
+    put:
+      summary: Assign an existing user or change their local role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, role]
+              properties:
+                user_id: {type: integer}
+                role: {enum: [owner, pharmacy_staff, admin]}
+      responses:
+        '200': {description: Assignment saved}
+        '422': {description: Invalid or ineligible assignment}
+  /developer/pharmacies/{pharmacy}/staff/{user}:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+      - $ref: '#/components/parameters/User'
+    delete:
+      summary: Remove a local assignment
+      responses:
+        '204': {description: Assignment removed}
+  /developer/pharmacies/{pharmacy}/staff/{user}/status:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+      - $ref: '#/components/parameters/User'
+    patch:
+      summary: Suspend or enable an assigned account across all pharmacies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suspended]
+              properties:
+                suspended: {type: boolean}
+      responses:
+        '200': {description: Account status updated. Suspension invalidates tokens and browser sessions.}
+        '404': {description: Account not assigned to this pharmacy}
+  /developer/staff/{user}/enable:
+    parameters:
+      - $ref: '#/components/parameters/User'
+    patch:
+      summary: Enable a suspended staff account even if its assignments were removed
+      responses:
+        '204': {description: Account enabled. Previously revoked credentials stay invalid.}
+  /products:
+    parameters:
+      - $ref: '#/components/parameters/PharmacyContext'
+    get:
+      summary: List products for an assigned owner or staff member at an active pharmacy
+      responses:
+        '200': {description: Object containing scoped products}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+    post:
+      summary: Add a product to the authorized pharmacy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, quantity]
+              properties:
+                name: {type: string}
+                price: {type: number, minimum: 0}
+                quantity: {type: integer, minimum: 0}
+                description: {type: [string, 'null']}
+                image: {type: [string, 'null']}
+      responses:
+        '201': {description: Product created}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+  /products/{product}:
+    parameters:
+      - {name: product, in: path, required: true, schema: {type: integer}}
+      - $ref: '#/components/parameters/PharmacyContext'
+    get:
+      summary: Retrieve a product in the authorized pharmacy
+      responses:
+        '200': {description: Product}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Product unavailable within this pharmacy}
+    patch: &updateProduct
+      summary: Update product fields within the authorized pharmacy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                price: {type: number, minimum: 0}
+                quantity: {type: integer, minimum: 0}
+                description: {type: [string, 'null']}
+                image: {type: [string, 'null']}
+      responses:
+        '200': {description: Product updated}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Product unavailable within this pharmacy}
+    put: *updateProduct
+    delete:
+      summary: Delete a product within the authorized pharmacy
+      responses:
+        '200': {description: Product deleted}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Product unavailable within this pharmacy}
+  /categories:
+    get:
+      security: []
+      summary: List catalog categories
+      parameters:
+        - $ref: '#/components/parameters/CatalogProductType'
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200':
+          description: Paginated lookup records with id, name and product_type
+          content:
+            application/json:
+              example:
+                data: [{id: 1, name: Skin Care, product_type: cosmetic}]
+                links: {first: '/api/v1/categories?page=1', last: '/api/v1/categories?page=1', prev: null, next: null}
+                meta: {current_page: 1, per_page: 20, last_page: 1, total: 1}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /dosage-forms:
+    get:
+      security: []
+      summary: List catalog dosage forms
+      parameters:
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200':
+          description: Paginated lookup records with id and name
+          content:
+            application/json:
+              example:
+                data: [{id: 1, name: Tablet}]
+                links: {first: '/api/v1/dosage-forms?page=1', last: '/api/v1/dosage-forms?page=1', prev: null, next: null}
+                meta: {current_page: 1, per_page: 20, last_page: 1, total: 1}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /catalog/products:
+    get:
+      security: []
+      summary: List published canonical variants
+      parameters:
+        - $ref: '#/components/parameters/CatalogProductType'
+        - {name: category_id, in: query, schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200':
+          description: Published variants and pagination links and metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/CatalogVariant'}}
+                  links: {type: object}
+                  meta: {type: object}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /catalog/products/{catalogProductId}:
+    parameters:
+      - {name: catalogProductId, in: path, required: true, schema: {type: integer, minimum: 1}}
+    get:
+      security: []
+      summary: Read a published exact variant
+      responses:
+        '200': {$ref: '#/components/responses/CatalogVariantResult'}
+        '404': {description: Catalog product not found}
+  /admin/products:
+    post:
+      summary: Create an exact variant as a platform admin
+      description: Draft by default. Each optional barcode is recorded with the new variant in a single transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CatalogVariantInput'
+                - type: object
+                  required: [name, product_type, category_id]
+                  properties:
+                    barcodes:
+                      type: array
+                      maxItems: 20
+                      items: {$ref: '#/components/schemas/CatalogBarcodeInput'}
+      responses:
+        '201': {$ref: '#/components/responses/CatalogVariantResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /admin/products/{catalogProduct}:
+    parameters:
+      - $ref: '#/components/parameters/CatalogProduct'
+    patch:
+      summary: Update a canonical variant as a platform admin
+      description: Identity fields become immutable at first publication. Use draft status to remove a product from public reads.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CatalogVariantInput'}
+      responses:
+        '200': {$ref: '#/components/responses/CatalogVariantResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Variant unavailable}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /admin/products/{catalogProduct}/barcodes:
+    parameters:
+      - $ref: '#/components/parameters/CatalogProduct'
+    post:
+      summary: Record an externally verified manufacturer barcode as a platform admin
+      description: Barcode strings preserve leading zeros. An existing barcode assignment returns 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CatalogBarcodeInput'}
+      responses:
+        '201':
+          description: Barcode created
+          content:
+            application/json:
+              example:
+                data: {id: 1, product_id: 1, barcode: '0012345', verification_source: Synthetic packaging fixture, verified_by: 2}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Variant unavailable}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /admin/pharmacies:
+    get:
+      summary: List private pharmacy profiles as a platform admin
+      parameters:
+        - {name: status, in: query, schema: {enum: [pending, active, suspended]}}
+      responses:
+        '200': {description: Paginated profiles with data and standard Laravel links and meta fields}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid status filter}
+    post:
+      summary: Create a pending pharmacy as a platform admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PharmacyProfileInput'
+                - required: [name, address]
+      responses:
+        '201': {$ref: '#/components/responses/PharmacyProfileResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid profile or coordinate pair}
+  /admin/pharmacies/{pharmacy}:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    get:
+      summary: Read a private pharmacy profile as a platform admin
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyProfileResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Pharmacy unavailable}
+  /admin/pharmacies/{pharmacy}/profile:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    patch:
+      summary: Edit pharmacy identity and contact data as a platform admin
+      description: Material identity changes clear platform approval and owner confirmation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PharmacyProfileInput'}
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyProfileResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid profile or coordinate pair}
+  /admin/pharmacies/{pharmacy}/verify:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    post:
+      summary: Approve a pharmacy as a platform admin while retaining the owner-confirmation requirement
+      requestBody: &pharmacyDecisionInput
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 1000, description: Private decision reason or evidence reference}
+      responses: &pharmacyDecisionResponses
+        '200': {$ref: '#/components/responses/PharmacyProfileResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Pharmacy unavailable}
+        '409': {description: Lifecycle transition unavailable}
+        '422': {description: Missing or invalid reason}
+  /admin/pharmacies/{pharmacy}/suspend:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    post:
+      summary: Suspend an active or approved pharmacy as a platform admin
+      requestBody: *pharmacyDecisionInput
+      responses: *pharmacyDecisionResponses
+  /admin/pharmacies/{pharmacy}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    post:
+      summary: Return a suspended pharmacy to pending review as a platform admin
+      requestBody: *pharmacyDecisionInput
+      responses: *pharmacyDecisionResponses
+  /admin/pharmacies/{pharmacy}/staff:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    get:
+      summary: List pharmacy memberships as a platform admin
+      responses:
+        '200': {description: Paginated member accounts and their roles}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      summary: Assign an existing enabled account or update its pharmacy role as a platform admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, role]
+              properties:
+                user_id: {type: integer}
+                role: {enum: [owner, pharmacy_staff, admin]}
+      responses:
+        '200': {description: Object containing user_id and role}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid account or role}
+  /admin/pharmacies/{pharmacy}/staff/{user}:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+      - $ref: '#/components/parameters/User'
+    delete:
+      summary: Revoke a local pharmacy membership as a platform admin
+      responses:
+        '204': {description: Membership removed}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/pharmacies/{pharmacy}/operations:
+    parameters:
+      - $ref: '#/components/parameters/Pharmacy'
+    get:
+      summary: Read private operating settings as a platform admin
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      summary: Update operating settings as a platform admin
+      requestBody: &pharmacyOperationsInput
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PharmacyOperationsInput'}
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid settings or overlapping schedule}
+  /pharmacy/profile:
+    parameters:
+      - $ref: '#/components/parameters/PharmacyContext'
+    get:
+      summary: Read the private profile of an assigned pharmacy
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyProfileResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+    patch:
+      summary: Update the phone number of an assigned pending or active pharmacy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: {type: [string, 'null'], maxLength: 255}
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyProfileResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid phone or pharmacy selection}
+  /pharmacy/operations:
+    parameters:
+      - $ref: '#/components/parameters/PharmacyContext'
+    get:
+      summary: Read private operating settings for an assigned pharmacy
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+    patch:
+      summary: Update operating settings for an assigned pending or active pharmacy
+      requestBody: *pharmacyOperationsInput
+      responses:
+        '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: 'Invalid settings, schedule, or pharmacy selection'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  parameters:
+    CatalogProduct: {name: catalogProduct, in: path, required: true, schema: {type: integer, minimum: 1}}
+    CatalogProductType: {name: product_type, in: query, schema: {enum: [medicine, cosmetic, supplement]}}
+    CatalogPage: {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 2147483647}}
+    CatalogPageSize: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    Pharmacy: {name: pharmacy, in: path, required: true, schema: {type: integer}}
+    User: {name: user, in: path, required: true, schema: {type: integer}}
+    PharmacyContext:
+      name: X-Pharmacy-ID
+      in: header
+      description: Supply when more than one eligible membership exists. Membership and scope are checked by the server.
+      schema: {type: integer}
+  responses:
+    PharmacyProfileResult:
+      description: Private pharmacy profile without decision evidence
+      content:
+        application/json:
+          example:
+            data:
+              id: 42
+              name: Synthetic pharmacy
+              address: Pilot address
+              city: Cairo
+              governorate: Cairo
+              latitude: '30.050000'
+              longitude: '31.210000'
+              phone: null
+              email: null
+              status: pending
+              confirmed_at: null
+              platform_verified_at: null
+    PharmacyOperationsResult:
+      description: Settings and current request eligibility in Cairo time
+      content:
+        application/json:
+          example:
+            data:
+              pharmacy_id: 42
+              timezone: Africa/Cairo
+              accepting_requests: false
+              delivery_enabled: true
+              operating_hours: [{weekday: 7, opens_at: '22:00', closes_at: '02:00'}]
+              can_receive_new_requests: false
+    CatalogValidation:
+      description: 'Invalid input, duplicate identifier, or a catalog rule prevents the change'
+      content:
+        application/json:
+          example:
+            message: Select a category of the same product type.
+            errors: {category_id: ['Select a category of the same product type.']}
+    CatalogVariantResult:
+      description: Exact catalog variant
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/CatalogVariant'}
+          example:
+            data:
+              id: 1
+              name: Synthetic medicine variant
+              product_type: medicine
+              category_id: 1
+              dosage_form_id: 1
+              strengths: [{ingredient: Synthetic ingredient, value: 500, unit: mg}]
+              package_quantity: '24.000000'
+              package_unit: tablet
+              status: published
+              barcodes: []
+    IssuedToken:
+      description: Object with status, message, user and plaintext token at issuance. Default token lifetime is seven days.
+    Throttle: {description: Too many requests. Observe Retry-After.}
+    Unauthenticated: {description: 'Missing, expired or revoked credentials'}
+    Forbidden: {description: 'Role, membership or account status does not permit access'}
+    PharmacySelection: {description: Missing or invalid pharmacy selection or invalid product fields}
+  schemas:
+    PharmacyProfileInput:
+      type: object
+      description: Set or clear both coordinate fields together. Create requires name and address.
+      properties:
+        name: {type: string, maxLength: 255}
+        address: {type: string, maxLength: 255}
+        city: {type: [string, 'null'], maxLength: 255}
+        governorate: {type: [string, 'null'], maxLength: 255}
+        latitude: {type: [number, 'null'], minimum: -90, maximum: 90}
+        longitude: {type: [number, 'null'], minimum: -180, maximum: 180}
+        phone: {type: [string, 'null'], maxLength: 255}
+        email: {type: [string, 'null'], format: email}
+    PharmacyOperationsInput:
+      type: object
+      properties:
+        accepting_requests: {type: boolean}
+        delivery_enabled: {type: boolean}
+        operating_hours:
+          type: array
+          maxItems: 28
+          description: Replace the weekly schedule. An empty array closes all days. Earlier closing times cross midnight.
+          items:
+            type: object
+            required: [weekday, opens_at, closes_at]
+            properties:
+              weekday: {type: integer, minimum: 1, maximum: 7, description: ISO weekday starting Monday}
+              opens_at: {type: string, example: '22:00'}
+              closes_at: {type: string, example: '02:00'}
+    CatalogVariantInput:
+      type: object
+      properties:
+        name: {type: string, maxLength: 255}
+        product_type: {enum: [medicine, cosmetic, supplement]}
+        category_id: {type: integer, minimum: 1}
+        dosage_form_id: {type: [integer, 'null'], minimum: 1}
+        brand: {type: [string, 'null']}
+        manufacturer: {type: [string, 'null']}
+        strengths:
+          type: [array, 'null']
+          maxItems: 50
+          items:
+            type: object
+            required: [ingredient, value, unit]
+            properties:
+              ingredient: {type: string}
+              value: {type: [number, string]}
+              unit: {type: string}
+              denominator_value: {type: [number, string, 'null']}
+              denominator_unit: {type: [string, 'null']}
+        administration_route: {type: [string, 'null']}
+        release_type: {type: [string, 'null']}
+        package_quantity: {type: [string, number, 'null']}
+        package_unit: {type: [string, 'null'], maxLength: 64}
+        shade: {type: [string, 'null']}
+        spf: {type: [integer, 'null'], minimum: 0, maximum: 32767}
+        description: {type: [string, 'null'], maxLength: 10000}
+        status: {enum: [draft, published]}
+    CatalogVariant:
+      allOf:
+        - $ref: '#/components/schemas/CatalogVariantInput'
+        - type: object
+          required: [id, name, product_type, category_id, status, barcodes]
+          properties:
+            id: {type: integer}
+            package_quantity: {type: [string, 'null'], description: Decimal string with six fractional digits}
+            barcodes: {type: array, items: {type: string}}
+    CatalogBarcodeInput:
+      type: object
+      required: [barcode, verification_source]
+      properties:
+        barcode: {type: string, pattern: '^[0-9]{1,64}$'}
+        verification_source: {type: string, maxLength: 255}

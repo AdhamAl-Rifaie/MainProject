@@ -1,0 +1,121 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+class AuthFailure implements Exception {
+  const AuthFailure(this.message, [this.statusCode]);
+
+  final String message;
+  final int? statusCode;
+
+  bool get sessionEnded => statusCode == 401 || statusCode == 403;
+}
+
+class AuthApi {
+  AuthApi(this._client, {required this.baseUrl});
+
+  final http.Client _client;
+  final String baseUrl;
+
+  Future<Map<String, dynamic>> signIn(String email, String password) =>
+      _request('POST', 'login', data: {'email': email, 'password': password});
+
+  Future<Map<String, dynamic>> register(
+    String name,
+    String email,
+    String password,
+  ) => _request(
+    'POST',
+    'register',
+    data: {
+      'name': name,
+      'email': email,
+      'password': password,
+      'password_confirmation': password,
+    },
+  );
+
+  Future<Map<String, dynamic>> currentUser(String token) =>
+      _request('GET', 'user', token: token);
+
+  Future<Map<String, dynamic>> catalogPage(
+    int page, {
+    String query = '',
+  }) => _request(
+    'GET',
+    'catalog/products?per_page=24&page=$page${query.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(query)}'}',
+  );
+
+  Future<Map<String, dynamic>> stagedCatalogPage(
+    int page, {
+    String query = '',
+  }) => _request(
+    'GET',
+    'catalog/staged-preview?page=$page${query.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(query)}'}',
+  );
+
+  Future<void> signOut(String token) async {
+    await _request('POST', 'logout', token: token);
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    String path, {
+    Map<String, String>? data,
+    String? token,
+  }) async {
+    final base = Uri.tryParse(baseUrl);
+    if (base == null ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment ||
+        (base.scheme != 'https' && (kReleaseMode || base.scheme != 'http'))) {
+      throw const AuthFailure('Configure the API address to connect.');
+    }
+
+    final directory = base.replace(
+      path: base.path.endsWith('/') ? base.path : '${base.path}/',
+    );
+    final request = http.Request(method, directory.resolve(path))
+      ..headers['Accept'] = 'application/json'
+      ..followRedirects = false;
+    if (token != null) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    if (data != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    }
+
+    final response = await (() async {
+      return http.Response.fromStream(await _client.send(request));
+    })().timeout(const Duration(seconds: 12));
+    if (response.statusCode == 429) {
+      throw const AuthFailure('Too many attempts. Try again in a minute.', 429);
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw AuthFailure(
+        'Your session has ended. Sign in again.',
+        response.statusCode,
+      );
+    }
+    if (response.statusCode >= 300) {
+      if (response.statusCode == 422) {
+        final body =
+            jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final message = body['message'];
+        if (message is String) {
+          throw AuthFailure(message, 422);
+        }
+      }
+      throw AuthFailure(
+        'The server could not complete this request.',
+        response.statusCode,
+      );
+    }
+
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+}

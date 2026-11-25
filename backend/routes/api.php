@@ -1,70 +1,54 @@
 <?php
 
-use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\ProductController;
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DeveloperDashboardController;
+use App\Http\Controllers\Api\V1\PharmacyManagementController;
+use App\Http\Controllers\Api\V1\PharmacyMembershipController;
+use App\Http\Controllers\Api\V1\ProductController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
-
-Route::middleware('auth:sanctum')->group(function () {
-
-    Route::post('/logout', [AuthController::class, 'logout']);
-
-    Route::get('/user', function (Request $request) {
-        return response()->json([
-            'status' => true,
-            'user' => $request->user(),
-        ]);
+$registerRoutes = function (string $productRouteName): void {
+    Route::middleware('throttle:authentication')->group(function () {
+        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/login', [AuthController::class, 'login']);
     });
 
-});
+    Route::middleware(['auth:sanctum', 'account.active'])->group(function () use ($productRouteName) {
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::get('/tokens', [AuthController::class, 'tokens']);
+        Route::delete('/tokens', [AuthController::class, 'revokeAllTokens']);
+        Route::delete('/tokens/{token}', [AuthController::class, 'revokeToken'])->whereNumber('token');
+        Route::get('/user', [AuthController::class, 'currentUser']);
 
-Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
-    Route::get('/admin/dashboard', function () {
-        return response()->json([
-            'message' => 'Welcome Admin',
-        ]);
+        Route::get('/admin/dashboard', fn () => ['message' => 'Welcome Admin'])->middleware('role:admin');
+        Route::get('/customer/dashboard', fn () => ['message' => 'Welcome Customer'])->middleware('role:customer');
+
+        Route::get('/pharmacy/dashboard', [PharmacyMembershipController::class, 'show']);
+        Route::get('/my-pharmacy', [PharmacyMembershipController::class, 'show']);
+        Route::get('/owner/dashboard', [PharmacyMembershipController::class, 'showOwned']);
+        Route::get('/my-pharmacies', [PharmacyMembershipController::class, 'index']);
+        Route::post('/pharmacies/{pharmacy}/confirm', [PharmacyManagementController::class, 'confirm']);
+
+        Route::apiResource('products', ProductController::class)
+            ->names($productRouteName)
+            ->middleware('can:access-products');
+
+        Route::prefix('developer')->middleware('role:developer')->group(function () {
+            Route::get('/dashboard', DeveloperDashboardController::class);
+            Route::patch('/staff/{user}/enable', [PharmacyManagementController::class, 'enableStaff']);
+            Route::get('/pharmacies', [PharmacyManagementController::class, 'index']);
+            Route::post('/pharmacies', [PharmacyManagementController::class, 'store']);
+            Route::delete('/pharmacies/{pharmacy}', [PharmacyManagementController::class, 'destroy']);
+            Route::patch('/pharmacies/{pharmacy}/status', [PharmacyManagementController::class, 'changeStatus']);
+            Route::get('/pharmacies/{pharmacy}/staff', [PharmacyManagementController::class, 'staff']);
+            Route::put('/pharmacies/{pharmacy}/staff', [PharmacyManagementController::class, 'assign']);
+            Route::delete('/pharmacies/{pharmacy}/staff/{user}', [PharmacyManagementController::class, 'unassign']);
+            Route::patch('/pharmacies/{pharmacy}/staff/{user}/status', [PharmacyManagementController::class, 'changeStaffStatus']);
+        });
     });
-});
+};
 
-Route::middleware(['auth:sanctum', 'role:customer'])->group(function () {
-    Route::get('/customer/dashboard', function () {
-        return response()->json([
-            'message' => 'Welcome Customer',
-        ]);
-    });
-});
-
-Route::middleware(['auth:sanctum', 'role:owner'])->group(function () {
-    Route::get('/owner/dashboard', function () {
-        return response()->json([
-            'message' => 'Welcome Owner',
-        ]);
-    });
-});
-
-Route::middleware(['auth:sanctum', 'role:developer'])->group(function () {
-    Route::get('/developer/dashboard', function () {
-        return response()->json([
-            'message' => 'Welcome Developer',
-        ]);
-    });
-});
-
-Route::middleware(['auth:sanctum', 'role:owner,pharmacy_staff'])->group(function () {
-    Route::get('/pharmacy/dashboard', function () {
-        return response()->json([
-            'message' => 'Welcome to your pharmacy',
-        ]);
-    });
-
-    Route::get('/my-pharmacy', function (Request $request) {
-        return response()->json([
-            'pharmacy' => $request->user()->pharmacy,
-        ]);
-    });
-
-    Route::apiResource('products', ProductController::class);
-});
+Route::group([], fn () => $registerRoutes('products'));
+Route::prefix('v1')->group(fn () => $registerRoutes('api.v1.products'));
+Route::prefix('v1')->group(base_path('routes/catalog.php'));
+Route::prefix('v1')->group(base_path('routes/pharmacies.php'));
