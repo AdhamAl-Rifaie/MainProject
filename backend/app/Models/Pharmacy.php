@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Listings\Models\PharmacyProduct;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -56,5 +57,10 @@ class Pharmacy extends Model
     public function decisions(): HasMany
     {
         return $this->hasMany(PharmacyDecision::class);
+    }
+
+    public function pharmacyProducts(): HasMany
+    {
+        return $this->hasMany(PharmacyProduct::class);
     }
 }

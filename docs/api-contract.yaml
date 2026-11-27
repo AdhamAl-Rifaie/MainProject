@@ -616,6 +616,92 @@ paths:
         '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {description: 'Invalid settings, schedule, or pharmacy selection'}
+  /pharmacy/listings:
+    parameters:
+      - $ref: '#/components/parameters/PharmacyContext'
+    get:
+      summary: List tenant-scoped pharmacy listings
+      parameters:
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200': {description: 'Paginated listings. A listing is an offer or sourcing relationship, not confirmed physical stock.'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+    post:
+      summary: Create a listing for one published catalog variant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [catalog_product_id, price]
+              properties:
+                catalog_product_id: {type: integer, minimum: 1}
+                price: {type: number, minimum: 0, maximum: 99999999.99, description: 'Egyptian pound amount stored with two decimal places'}
+                local_name: {type: [string, 'null'], maxLength: 255}
+                local_sku: {type: [string, 'null'], maxLength: 255}
+      responses:
+        '201': {description: 'Listing created with its catalog variant and active status'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 'Catalog variant or listing unavailable'}
+        '422': {description: 'Invalid pharmacy selection, draft variant, duplicate listing, or invalid payload'}
+  /pharmacy/listings/{listing}:
+    parameters:
+      - $ref: '#/components/parameters/PharmacyContext'
+      - {name: listing, in: path, required: true, schema: {type: integer, minimum: 1}}
+    get:
+      summary: Read one listing owned by the selected pharmacy
+      responses:
+        '200': {description: 'Listing resource'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 'Listing unavailable within the selected pharmacy'}
+    patch:
+      summary: Update listing price or optional local name/SKU
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                price: {type: number, minimum: 0, maximum: 99999999.99}
+                local_name: {type: [string, 'null'], maxLength: 255}
+                local_sku: {type: [string, 'null'], maxLength: 255}
+      responses:
+        '200': {description: 'Listing updated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 'Listing unavailable within the selected pharmacy'}
+        '422': {description: 'Invalid payload or pharmacy selection'}
+    delete:
+      summary: Remove the listing relationship without changing catalog or legacy products
+      responses:
+        '200': {description: 'Listing deleted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 'Listing unavailable within the selected pharmacy'}
+  /pharmacy/listings/{listing}/status:
+    parameters:
+      - $ref: '#/components/parameters/PharmacyContext'
+      - {name: listing, in: path, required: true, schema: {type: integer, minimum: 1}}
+    patch:
+      summary: Change a listing between active and inactive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listing_status]
+              properties:
+                listing_status: {enum: [active, inactive]}
+      responses:
+        '200': {description: 'Listing status updated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 'Listing unavailable within the selected pharmacy'}
+        '422': {description: 'Invalid status or pharmacy selection'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer}

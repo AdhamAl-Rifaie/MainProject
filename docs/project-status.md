@@ -94,3 +94,17 @@ The preview uses Flutter fixtures. Live pharmacy discovery and offers depend on 
 Every product detail exposes the comparison action. In debug builds, Laravel catalog products can use the existing fictional pharmacies and stable sample prices to preview both sorts. The screen labels these offers as simulated. The demo cart remains available for the built-in demo products. Catalog comparisons in release builds show an empty state pending the Stage L listings and Stage S location APIs. This change is limited to Flutter.
 
 **Verified** with `flutter analyze --no-pub` and `flutter test --no-pub` (12 tests passed). Coverage includes the connected product entry point, both sort orders, the empty state, and demo checkout. Both sorts were also checked in Chrome from a Laravel staging product.
+
+## 2026-11-27 · Stage L — Pharmacy Listings
+
+Implemented canonical, tenant-scoped pharmacy listings in an additive `pharmacy_products` table. The table links each pharmacy to one published `catalog_products` row, stores a required EGY decimal price, optional local name/SKU, and `active`/`inactive` listing status. A composite unique key prevents duplicate pharmacy/variant pairs. Foreign keys preserve referential integrity and restrict deletion.
+
+The Listings domain owns focused create, update, status, remove, list and show actions. Existing `PharmacyAccess` and `PharmacyEligibility` rules resolve the selected membership and reject suspended, pending, unapproved or soft-deleted pharmacies. Draft or missing catalog variants cannot be listed. Controllers are thin, validation uses Form Requests, and responses use a dedicated `PharmacyListingResource`.
+
+Private `/api/v1/pharmacy/listings` routes support list, create, show, update, status change and delete operations with Sanctum, account activity middleware and `X-Pharmacy-ID` selection. The legacy `products` model and `/api` plus `/api/v1/products` routes remain unchanged. Legacy rows are not automatically matched or migrated to canonical listings.
+
+The contract decision is recorded in [pharmacy listings](decisions/pharmacy-listings.md). The [architecture](architecture.md) and [OpenAPI contract](api-contract.yaml) document the module and endpoints.
+
+**Verified** on isolated SQLite with PHPUnit: 33 tests and 405 assertions passed. The Stage L feature suite passed separately with 6 tests and 49 assertions. Laravel Pint passed for all changed Stage L PHP files. Laravel route caching passed and `route:list` registered all six listing operations. Symfony YAML parsing passed for [api-contract.yaml](api-contract.yaml).
+
+PostgreSQL 18 verification could not be run because `psql` and Docker are unavailable in the current environment. The additive migration was verified through Laravel `RefreshDatabase` in the SQLite suite, but the actual development database file is absent and no migration was applied to it. The migration should be reviewed and applied in the target environment before rollout.

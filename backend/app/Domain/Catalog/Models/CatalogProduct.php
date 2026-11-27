@@ -2,6 +2,7 @@
 
 namespace App\Domain\Catalog\Models;
 
+use App\Domain\Listings\Models\PharmacyProduct;
 use Database\Factories\CatalogProductFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -51,5 +52,10 @@ class CatalogProduct extends Model
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class, 'product_id');
+    }
+
+    public function pharmacyProducts(): HasMany
+    {
+        return $this->hasMany(PharmacyProduct::class, 'catalog_product_id');
     }
 }
