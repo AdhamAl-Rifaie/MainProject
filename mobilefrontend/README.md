@@ -4,11 +4,23 @@
 
 The app uses Arabic (Egypt), a right-to-left layout, and the blue palette from the supplied Ajzakhana design reference. Tap **تصفح النسخة التجريبية** to preview the screens without an account. The phone preview uses the code `123456` locally. Sample pharmacy offers, prescriptions, checkout, and tracking stay in demo mode.
 
-Home shows a pharmacy preview in the demo and in debug builds. The four fictional pharmacies in El Mahalla El Kubra share some sample products, each with a pharmacy-specific price. The comparison ranks offers for the same pack by price or straight-line distance from a fixed point in the city center. Sample offers and orders live in Flutter and are kept separate from the Laravel catalog.
+Connected Home shows the closest eligible pharmacies with active published offers and a row of published catalog products. Tap the search button to open the dedicated medicine search screen. Pharmacy photos appear on Home, in the directory, on the pharmacy's product page, and in comparisons. Distances are measured from a fixed point in central El Mahalla.
 
-Every product detail has a **قارن الأسعار** button. Debug builds show a labeled simulation for catalog products using sample prices and pharmacy locations. The demo cart uses the built-in demo products only. Release catalog comparisons show an empty state until live pharmacy listings are connected.
+The offline demo keeps its sample pharmacy and comparison flow. The four local backend demo pharmacies each have a different illustrative stock photo. Run `php artisan migrate` and `php artisan db:seed --class=LocalPharmacyPhotosSeeder` from `backend` to add the photos to an existing local demo database.
+
+Every product detail has a **قارن الأسعار** button. Published products use Laravel pharmacy listings. The debug preview can show labeled sample offers for imported results.
+
+To test search across published products and all imported medicines, start the local Laravel server on port 8011 and run this from `mobilefrontend`.
+
+```sh
+flutter run -d chrome --web-port=8091 --dart-define=API_BASE_URL=http://127.0.0.1:8011/api/v1 --dart-define=ENABLE_STAGED_CATALOG_PREVIEW=true
+```
+
+The debug preview searches the database after 500 ms without typing. It labels imported matches as awaiting review and keeps published variants linked to live offers and checkout.
 
 The pharmacy cards use illustrative Pexels photos under the [Pexels license](https://www.pexels.com/license/). Sources include [Masar by cottonbro studio](https://www.pexels.com/photo/women-looking-at-the-medicine-bottles-at-the-shelves-8657370/), [Al Manara by World Sikh Organization of Canada](https://www.pexels.com/photo/man-working-in-a-pharmacy-14797854/), [Al Senabel by cottonbro studio](https://www.pexels.com/photo/interior-of-a-vintage-pharmacy-8667531/), and [Al Ward by Abdul batin](https://www.pexels.com/photo/professional-pharmacist-in-modern-drugstore-space-for-text-13119976/). The reference point is based on [GeoNames](https://www.geonames.org/360829/).
+
+The local Laravel photos reuse those same assets. Delta uses Masar's photo, Station uses Al Ward's, Palms uses Al Senabel's, and Safwa uses Al Manara's.
 
 To connect email authentication and the published catalog to a Laravel server running on port 8011, run this on the Android emulator:
 

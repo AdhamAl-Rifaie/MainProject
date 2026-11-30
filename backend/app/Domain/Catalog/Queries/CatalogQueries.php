@@ -27,9 +27,7 @@ class CatalogQueries
         return $this->publishedProducts()
             ->when(isset($filters['product_type']), fn ($query) => $query->where('product_type', $filters['product_type']))
             ->when(isset($filters['category_id']), fn ($query) => $query->where('category_id', $filters['category_id']))
-            ->when(isset($filters['q']), fn ($query) => $query->where(fn ($variants) => $variants
-                ->whereLike('name', '%'.$filters['q'].'%')
-                ->orWhereLike('manufacturer', '%'.$filters['q'].'%')))
+            ->when(isset($filters['q']), fn ($query) => $query->matchesSearch($filters['q']))
             ->orderBy('id')->paginate($perPage);
     }
 
@@ -44,7 +42,7 @@ class CatalogQueries
     /** @return Builder<CatalogProduct> */
     private function publishedProducts(): Builder
     {
-        return CatalogProduct::where('status', CatalogProduct::PUBLISHED)->whereNotNull('first_published_at')
+        return CatalogProduct::query()->published()
             ->with(['barcodes' => fn ($query) => $query->select(['id', 'product_id', 'barcode'])->orderBy('id')]);
     }
 }

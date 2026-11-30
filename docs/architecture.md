@@ -10,6 +10,7 @@ The backend is a Laravel modular monolith. Browser requests use Laravel sessions
 | Pharmacies | `backend/app/Domain/Pharmacies` | Pharmacy lifecycle, staff assignment and suspension, and member-scoped pharmacy lookup. |
 | Catalog | `backend/app/Domain/Catalog` | Canonical variants, category and dosage-form lookups, publication state, and verified barcode ownership. |
 | Listings | `backend/app/Domain/Listings` | Canonical pharmacy listings link eligible pharmacies to published catalog variants. The legacy pharmacy-local product module remains separate. |
+| Discovery | `backend/app/Domain/Search` | Public, paginated offer comparisons for one published catalog variant. |
 | Authorization | `backend/app/Policies/PharmacyPolicy.php` and domain access checks | Developer operations and owner confirmation use the pharmacy policy. Product operations resolve the actor's pharmacy membership before accessing a product. |
 | Persistence | `backend/app/Models` and `backend/database` | Shared Eloquent models remain in their current namespace. Migrations define schema and preserve existing records. |
 
@@ -20,3 +21,11 @@ The catalog owns `catalog_products`, `categories`, `dosage_forms`, and `product_
 Stage P adds private v1 pharmacy management APIs, platform approval history, weekly Cairo hours, and a shared future-participation rule alongside the existing owner-confirmation workflow. See the [Pharmacies domain](domains/pharmacies.md).
 
 Stage L adds `pharmacy_products`, a tenant-scoped listing relationship between `pharmacies` and `catalog_products`. It stores the EGP price, optional local name/SKU, and active/inactive listing status. Listing writes reuse pharmacy membership and public-discoverability eligibility; they do not imply physical stock or migrate legacy `products` records. See the [listing decision](decisions/pharmacy-listings.md).
+
+Stage S reuses catalog search and the Stage L variant/status index. The public offers route joins active listings to eligible pharmacies and ranks exact-variant offers in the database by price or distance from a supplied point. The resource exposes only public pharmacy fields. Flutter uses a labeled El Mahalla pilot reference for published variants and retains local sample offers for demo and staging previews. See the [Stage S implementation](../backend/MD/STAGE_S_DISCOVERY_AND_SEARCH.md).
+
+The pharmacy directory exposes a public search and an active product list per eligible pharmacy. Local pickup checkout lives in `app/Domain/Orders`. It validates the current listing price and pharmacy eligibility, serializes checkout retries and snapshots order items. Customer order history is scoped by account ID. The pharmacy dashboard updates status through a membership-scoped action and the customer app refreshes the saved history.
+
+The Home feed reuses the offer distance calculation to return the six closest eligible pharmacies with active published offers. Public pharmacy resources expose a nullable photo URL from the pharmacy's `photo_path`. Flutter keeps Home discovery separate from the debounced medicine search route.
+
+The React dashboard in `frontend` shares one Arabic shell across account roles. It uses first-party Laravel sessions via the Vite proxy in development and sends the selected pharmacy through `X-Pharmacy-ID`. Routes for pharmacy orders and manager assignments reuse domain actions and enforce membership on the server. Manager appointments affect only the selected pharmacy's membership record.

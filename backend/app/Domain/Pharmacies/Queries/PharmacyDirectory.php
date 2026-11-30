@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pharmacies\Queries;
 
+use App\Domain\Pharmacies\Services\PharmacyAccess;
 use App\Models\Pharmacy;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -28,8 +29,12 @@ class PharmacyDirectory
     {
         abort_unless(Gate::forUser($actor)->any(['manage-pharmacies', 'onboard-pharmacies']), 403);
 
-        return $pharmacy->users()->orderBy('users.id')
-            ->paginate(20, ['users.id', 'users.name', 'users.email', 'users.suspended_at']);
+        return $this->members($pharmacy);
+    }
+
+    public function ownerTeam(User $actor, ?string $pharmacyId, PharmacyAccess $access): LengthAwarePaginator
+    {
+        return $this->members($access->resolve($actor, $pharmacyId, [User::ROLE_OWNER], activeOnly: false));
     }
 
     public function assignmentCandidate(User $actor, ?string $email): ?User
@@ -50,5 +55,11 @@ class PharmacyDirectory
 
         return User::whereNotNull('suspended_at')->where('role', '!=', User::ROLE_DEVELOPER)
             ->orderBy('id')->simplePaginate(20, ['id', 'name', 'email'], 'suspended_page');
+    }
+
+    private function members(Pharmacy $pharmacy): LengthAwarePaginator
+    {
+        return $pharmacy->users()->orderBy('users.id')
+            ->paginate(20, ['users.id', 'users.name', 'users.email', 'users.suspended_at']);
     }
 }

@@ -42,9 +42,18 @@ class AuthApi {
   Future<Map<String, dynamic>> catalogPage(
     int page, {
     String query = '',
+    String? productType,
   }) => _request(
     'GET',
-    'catalog/products?per_page=24&page=$page${query.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(query)}'}',
+    Uri(
+      path: 'catalog/products',
+      queryParameters: {
+        'per_page': '24',
+        'page': '$page',
+        if (query.isNotEmpty) 'q': query,
+        'product_type': ?productType,
+      },
+    ).toString(),
   );
 
   Future<Map<String, dynamic>> stagedCatalogPage(
@@ -55,6 +64,78 @@ class AuthApi {
     'catalog/staged-preview?page=$page${query.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(query)}'}',
   );
 
+  Future<Map<String, dynamic>> localCatalogSearchPage(int page, String query) =>
+      _request(
+        'GET',
+        Uri(
+          path: 'catalog/local-search',
+          queryParameters: {'per_page': '24', 'page': '$page', 'q': query},
+        ).toString(),
+      );
+
+  Future<Map<String, dynamic>> productOffers(
+    int productId, {
+    required int page,
+    required String sort,
+    required double latitude,
+    required double longitude,
+  }) => _request(
+    'GET',
+    Uri(
+      path: 'catalog/products/$productId/offers',
+      queryParameters: {
+        'page': '$page',
+        'sort': sort,
+        'latitude': '$latitude',
+        'longitude': '$longitude',
+      },
+    ).toString(),
+  );
+
+  Future<Map<String, dynamic>> pharmacies(int page, String search) => _request(
+    'GET',
+    Uri(
+      path: 'pharmacies',
+      queryParameters: {'page': '$page', if (search.isNotEmpty) 'q': search},
+    ).toString(),
+  );
+
+  Future<Map<String, dynamic>> nearbyPharmacies(
+    double latitude,
+    double longitude,
+  ) => _request(
+    'GET',
+    Uri(
+      path: 'pharmacies/nearby',
+      queryParameters: {'latitude': '$latitude', 'longitude': '$longitude'},
+    ).toString(),
+  );
+
+  Future<Map<String, dynamic>> pharmacyProducts(int pharmacyId, int page) =>
+      _request('GET', 'pharmacies/$pharmacyId/products?page=$page');
+
+  Future<Map<String, dynamic>> pickupOrders(String token, int page) =>
+      _request('GET', 'orders?page=$page', token: token);
+
+  Future<Map<String, dynamic>> pickupOrder(String token, int id) =>
+      _request('GET', 'orders/$id', token: token);
+
+  Future<Map<String, dynamic>> placePickupOrder(
+    String token, {
+    required int pharmacyId,
+    required String checkoutKey,
+    required List<Map<String, int>> items,
+  }) => _request(
+    'POST',
+    'orders',
+    token: token,
+    data: {
+      'pharmacy_id': pharmacyId,
+      'checkout_key': checkoutKey,
+      'items': items,
+    },
+  );
+
   Future<void> signOut(String token) async {
     await _request('POST', 'logout', token: token);
   }
@@ -62,7 +143,7 @@ class AuthApi {
   Future<Map<String, dynamic>> _request(
     String method,
     String path, {
-    Map<String, String>? data,
+    Map<String, Object>? data,
     String? token,
   }) async {
     final base = Uri.tryParse(baseUrl);

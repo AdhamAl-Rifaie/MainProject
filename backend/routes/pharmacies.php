@@ -2,11 +2,28 @@
 
 use App\Http\Controllers\Api\V1\AdminPharmacyController;
 use App\Http\Controllers\Api\V1\PharmacyListingController;
+use App\Http\Controllers\Api\V1\PharmacyOrderController;
 use App\Http\Controllers\Api\V1\PharmacyProfileController;
 use App\Http\Controllers\Api\V1\PharmacyReviewController;
+use App\Http\Controllers\Api\V1\PharmacyTeamController;
+use App\Http\Controllers\Api\V1\PublicPharmacyController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/pharmacies', [PublicPharmacyController::class, 'index']);
+Route::get('/pharmacies/nearby', [PublicPharmacyController::class, 'nearby']);
+Route::get('/pharmacies/{pharmacyId}/photo', [PublicPharmacyController::class, 'photo'])
+    ->where('pharmacyId', '[1-9][0-9]{0,17}')->name('api.v1.pharmacies.photo');
+Route::get('/pharmacies/{pharmacyId}/products', [PublicPharmacyController::class, 'products'])
+    ->where('pharmacyId', '[1-9][0-9]{0,17}');
+
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
+    Route::get('/pharmacy/orders', [PharmacyOrderController::class, 'index']);
+    Route::patch('/pharmacy/orders/{orderId}/status', [PharmacyOrderController::class, 'update'])
+        ->where('orderId', '[1-9][0-9]{0,17}');
+    Route::get('/pharmacy/team', [PharmacyTeamController::class, 'index']);
+    Route::put('/pharmacy/team/manager', [PharmacyTeamController::class, 'appoint']);
+    Route::delete('/pharmacy/team/manager/{managerId}', [PharmacyTeamController::class, 'remove'])
+        ->where('managerId', '[1-9][0-9]{0,17}');
     Route::prefix('pharmacy')->controller(PharmacyProfileController::class)->group(function () {
         Route::get('/profile', 'show');
         Route::patch('/profile', 'update');

@@ -108,3 +108,53 @@ The contract decision is recorded in [pharmacy listings](decisions/pharmacy-list
 **Verified** on isolated SQLite with PHPUnit: 33 tests and 405 assertions passed. The Stage L feature suite passed separately with 6 tests and 49 assertions. Laravel Pint passed for all changed Stage L PHP files. Laravel route caching passed and `route:list` registered all six listing operations. Symfony YAML parsing passed for [api-contract.yaml](api-contract.yaml).
 
 PostgreSQL 18 verification could not be run because `psql` and Docker are unavailable in the current environment. The additive migration was verified through Laravel `RefreshDatabase` in the SQLite suite, but the actual development database file is absent and no migration was applied to it. The migration should be reviewed and applied in the target environment before rollout.
+
+## 2026-11-28 · Stage S — Discovery and Search
+
+Completed the live comparison flow for published catalog variants. `GET /api/v1/catalog/products/{catalogProductId}/offers` returns price and public pharmacy information for eligible active listings. Guests can sort by EGP price or straight-line distance, with stable tie-breaks and bounded pagination. The API preserves exact variant identity and the existing catalog search and private listing contracts.
+
+Flutter opens this endpoint for published products and displays a labeled El Mahalla city-center reference. It keeps the local comparison for demo products, the debug preview for staged products and the existing demo cart. Live ordering remains Stage O work.
+
+**Verified** with 36 Laravel tests on SQLite (460 assertions) and PostgreSQL 18 (462 assertions), 13 Flutter tests, Flutter analysis, Pint, Laravel route caching and OpenAPI YAML and reference checks. The application database was left untouched. See the [Stage S implementation and pilot setup](../backend/MD/STAGE_S_DISCOVERY_AND_SEARCH.md).
+
+The rollout needs the existing Stage L migration, published variants and listings at eligible pharmacies. Reviewed catalog matching and the server-side order lifecycle remain the next dependencies.
+
+## 2026-11-28 · Local marketplace demo and pickup orders
+
+Applied the Stage L and pickup-order migrations to local SQLite and ran the local-only marketplace seeder. It created five role accounts, four eligible El Mahalla pharmacies, six published sample variants, 21 active listings and two starter orders. The database retains all 27,617 staged imports.
+
+Flutter now supports pharmacy search, per-pharmacy product browsing, a cart and saved pickup history. Laravel owns checkout validation, item and price snapshots, retries and status history. Assigned members advance pickup orders through the browser dashboard. The demo checkout and dashboard mutations are restricted to local and test environments.
+
+**Verified** on SQLite (38 tests, 508 assertions), PostgreSQL 18 (38 tests, 510 assertions), and Flutter (14 tests and clean analysis). A running local HTTP smoke test searched both directories, compared prices and distances, placed one order across two identical submissions, advanced it through the staff dashboard and retrieved its ready status from the customer API. See the [demo walkthrough](../backend/MD/DEMO_PICKUP_ORDER_FLOW.md).
+
+Stage O now has a local pickup slice. Delivery, broader order handling and notifications remain open.
+
+## 2026-11-28 · Full local medicine search
+
+The Chrome debug preview searches published variants and the entire imported medicine table through one local endpoint. Laravel matches text before paginating and preserves each result's source identity. Imported rows display an awaiting-review label and retain their preview behavior. Published rows still open their own live offers. Home continues to browse the published catalog.
+
+Flutter sends one query after 500 ms of inactivity and keeps previous results while waiting. A spinner appears if the database request takes one second. The preview uses `ENABLE_STAGED_CATALOG_PREVIEW=true` and requires a local Laravel environment.
+
+**Verified** with 40 Laravel tests on SQLite (538 assertions) and PostgreSQL 18 (540 assertions), 15 Flutter tests, Flutter analysis, Pint and OpenAPI checks. The running local API exposed 6 published and 27,617 imported records, with the last page reachable and both English and Arabic test searches returning matches. Typing `panadol` in Chrome sent one successful search request after the pause and displayed the imported results.
+
+## 2026-11-28 · Discovery Home and pharmacy photos
+
+Connected Home has a nearby pharmacy rail and a published product rail. The nearby endpoint returns up to six eligible pharmacies with active offers on published variants. It orders them by straight-line distance from the supplied point. Flutter uses the existing El Mahalla city-center reference and shows each pharmacy's active offer count.
+
+Medicine search opens as a separate route and keeps the 500 ms debounce, pending results, and local imported catalog support. The additive photo migration is applied to the local database and the four demo pharmacies each have a different illustrative photo. Photo URLs work on Home, directory, pharmacy detail and comparison cards. The public photo route serves validated files for eligible pharmacies.
+
+**Verified** with 42 Laravel tests on SQLite (556 assertions) and PostgreSQL 18 (558 assertions), 15 Flutter tests, Flutter analysis and Pint. Chrome loaded all four seeded photos, opened a pharmacy's product page from Home, and made one successful debounced search request for `panadol` from the separate screen.
+
+## 2026-11-28 · React dashboard
+
+The sibling `frontend` project provides a shared Arabic RTL dashboard using React, Tailwind CSS and the mobile app's Cairo typeface and blue palette. The web client uses Laravel session cookies and CSRF protection. The existing mobile token flow remains available.
+
+Owners manage listings and pickup orders for their selected pharmacy and appoint registered accounts as local managers. Staff and local managers manage assigned listings and orders. Platform admins review pharmacies, developers see aggregate counts and manage pharmacies and staff, and customers see their saved orders. Server-side membership checks cover the new owner team and pharmacy order endpoints. The dashboard required no migration.
+
+**Verified** with 45 Laravel tests on both SQLite (599 assertions) and PostgreSQL 18 (601 assertions), a Vite production build, Laravel Pint, route caching and OpenAPI checks. Chrome loaded all five role dashboards and verified the owner's branch inventory, published catalog picker, pending-order action, and manager form. Order changes remain within the existing local pickup workflow. See the [dashboard setup](../frontend/README.md).
+
+## 2026-11-28 · Manual medicine entry
+
+The pharmacy inventory form makes catalog search optional. Staff can use an existing published variant or save a new medicine together with its price and pharmacy SKU. When a search returns no results, the manual form copies the search text into the medicine name. Laravel saves the catalog draft and inactive listing in one transaction and rejects duplicate draft submissions within the same pharmacy. A platform admin must publish the variant through the catalog API before the pharmacy can activate the listing. No migration was required.
+
+**Verified** with 47 Laravel tests on SQLite (637 assertions), targeted Pint, an OpenAPI contract check, a Vite production build and a Chrome check of both form paths using simulated API responses.

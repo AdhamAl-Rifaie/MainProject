@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'catalog_item.dart';
 import 'demo_catalog.dart';
+import 'offer_comparison.dart';
 
 class ProductScreen extends StatefulWidget {
   const ProductScreen({
@@ -163,14 +164,14 @@ class CompareScreen extends StatefulWidget {
 }
 
 class _CompareScreenState extends State<CompareScreen> {
-  bool _nearestFirst = false;
+  OfferSort _sort = OfferSort.price;
   int _added = 0;
 
   @override
   Widget build(BuildContext context) {
     final offers = widget.offers.toList()
       ..sort(
-        (first, second) => _nearestFirst
+        (first, second) => _sort == OfferSort.distance
             ? first.pharmacy.distanceKm.compareTo(second.pharmacy.distanceKm)
             : first.price.compareTo(second.price),
       );
@@ -206,59 +207,26 @@ class _CompareScreenState extends State<CompareScreen> {
               style: bodyMuted,
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 7,
-              children: [
-                for (final (nearest, label) in [
-                  (false, 'الأقل سعرًا'),
-                  (true, 'الأقرب'),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _nearestFirst == nearest,
-                    showCheckmark: false,
-                    selectedColor: pale,
-                    onSelected: (_) => setState(() => _nearestFirst = nearest),
-                  ),
-              ],
+            OfferSortPicker(
+              sort: _sort,
+              onChange: (sort) => setState(() => _sort = sort),
             ),
           ],
           for (final offer in offers)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(offer.pharmacy.label, style: subheading),
-                        ),
-                        Text(
-                          egp(offer.price),
-                          style: const TextStyle(
-                            color: blue,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+            ComparisonOfferCard(
+              pharmacyName: offer.pharmacy.label,
+              price: egp(offer.price),
+              location: offer.pharmacy.locationLabel,
+              action: onAdd == null
+                  ? null
+                  : OutlinedButton(
+                      onPressed: () {
+                        if (onAdd(offer)) {
+                          setState(() => _added += widget.quantity);
+                        }
+                      },
+                      child: const Text('أضف للسلة'),
                     ),
-                    Text(offer.pharmacy.locationLabel, style: bodyMuted),
-                    if (onAdd != null) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: () {
-                          if (onAdd(offer)) {
-                            setState(() => _added += widget.quantity);
-                          }
-                        },
-                        child: const Text('أضف للسلة'),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
             ),
         ],
       ),

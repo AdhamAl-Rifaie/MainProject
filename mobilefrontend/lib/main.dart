@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -51,6 +52,7 @@ class _AccountScreenState extends State<AccountScreen> {
   Timer? _heartbeat;
   String? _token;
   String? _userName;
+  String? _role;
   String? _error;
   bool _registering = false;
   bool _busy = true;
@@ -104,7 +106,10 @@ class _AccountScreenState extends State<AccountScreen> {
     try {
       final result = await _api.currentUser(token);
       if (mounted && _token == token) {
-        setState(() => _userName = result['user']['name'] as String);
+        setState(() {
+          _userName = result['user']['name'] as String;
+          _role = result['user']['role'] as String?;
+        });
       }
     } on AuthFailure catch (error) {
       if (_token == token && error.sessionEnded) {
@@ -135,6 +140,7 @@ class _AccountScreenState extends State<AccountScreen> {
       setState(() {
         _token = token;
         _userName = result['user']['name'] as String;
+        _role = result['user']['role'] as String?;
       });
       _startHeartbeat(checkNow: false);
     });
@@ -159,6 +165,7 @@ class _AccountScreenState extends State<AccountScreen> {
     setState(() {
       _token = null;
       _userName = null;
+      _role = null;
     });
   }
 
@@ -207,6 +214,10 @@ class _AccountScreenState extends State<AccountScreen> {
         key: ValueKey((_demo, _browsing)),
         userName: _userName ?? 'زائر أجزخانة',
         api: _demo ? null : _api,
+        includeImportedSearch:
+            kDebugMode &&
+            const bool.fromEnvironment('ENABLE_STAGED_CATALOG_PREVIEW'),
+        token: !_demo && _role == 'customer' ? _token : null,
         isGuest: _browsing,
         onExit: _demo || _browsing
             ? () => setState(() {

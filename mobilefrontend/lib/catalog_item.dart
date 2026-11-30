@@ -5,6 +5,7 @@ class CatalogItem {
     this.type, {
     this.description,
     this.imageUrl,
+    this.canonicalId,
   });
 
   final String name;
@@ -12,12 +13,23 @@ class CatalogItem {
   final String type;
   final String? description;
   final String? imageUrl;
+  final int? canonicalId;
+
+  factory CatalogItem.fromLocalSearch(Map<String, dynamic> result) {
+    final product = result['product'] as Map<String, dynamic>;
+    return switch (result['source']) {
+      'published' => CatalogItem.fromJson(product),
+      'imported' => CatalogItem.fromStaged(product),
+      _ => throw const FormatException('Unknown catalog result source'),
+    };
+  }
 
   factory CatalogItem.fromStaged(Map<String, dynamic> record) {
     final arabicName = record['arabic_name'] as String;
     return CatalogItem(
       arabicName.isEmpty ? record['name'] as String : arabicName,
       [
+        'مستورد · قيد المراجعة',
         if (arabicName.isNotEmpty) record['name'],
         record['company'],
       ].whereType<String>().where((value) => value.isNotEmpty).join(' · '),
@@ -41,6 +53,7 @@ class CatalogItem {
       ].join(' · '),
       product['product_type'] as String,
       description: product['description'] as String?,
+      canonicalId: product['id'] as int?,
     );
   }
 }

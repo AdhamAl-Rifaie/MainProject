@@ -1,10 +1,7 @@
 import 'dart:math' as math;
 
 import 'catalog_item.dart';
-
-// The reference point and the sample pharmacies are all in El Mahalla El Kubra.
-const _cityCenterLatitude = 30.970632;
-const _cityCenterLongitude = 31.166902;
+import 'pilot_location.dart';
 
 enum DemoPharmacy {
   masar('صيدلية مسار', 'شكري القوتلي', 30.9742, 31.1690),
@@ -25,12 +22,12 @@ enum DemoPharmacy {
     const earthRadiusKm = 6371;
     const degreesToRadians = math.pi / 180;
     final halfLatitude =
-        (latitude - _cityCenterLatitude) * degreesToRadians / 2;
+        (latitude - mahallaCenterLatitude) * degreesToRadians / 2;
     final halfLongitude =
-        (longitude - _cityCenterLongitude) * degreesToRadians / 2;
+        (longitude - mahallaCenterLongitude) * degreesToRadians / 2;
     final haversine =
         math.pow(math.sin(halfLatitude), 2) +
-        math.cos(_cityCenterLatitude * degreesToRadians) *
+        math.cos(mahallaCenterLatitude * degreesToRadians) *
             math.cos(latitude * degreesToRadians) *
             math.pow(math.sin(halfLongitude), 2);
     return 2 * earthRadiusKm * math.asin(math.sqrt(haversine));

@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->statefulApi();
         $middleware->throttleApi();
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureAccountAccess::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, CheckRole::class);

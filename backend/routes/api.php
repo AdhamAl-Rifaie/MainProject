@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeveloperDashboardController;
 use App\Http\Controllers\Api\V1\PharmacyManagementController;
 use App\Http\Controllers\Api\V1\PharmacyMembershipController;
+use App\Http\Controllers\Api\V1\PickupOrderController;
 use App\Http\Controllers\Api\V1\ProductController;
 use Illuminate\Support\Facades\Route;
 
@@ -52,3 +53,9 @@ Route::group([], fn () => $registerRoutes('products'));
 Route::prefix('v1')->group(fn () => $registerRoutes('api.v1.products'));
 Route::prefix('v1')->group(base_path('routes/catalog.php'));
 Route::prefix('v1')->group(base_path('routes/pharmacies.php'));
+Route::prefix('v1/orders')->middleware(['auth:sanctum', 'account.active', 'role:customer'])
+    ->controller(PickupOrderController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store');
+        Route::get('/{orderId}', 'show')->where('orderId', '[1-9][0-9]{0,17}');
+    });

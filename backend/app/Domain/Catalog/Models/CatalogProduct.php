@@ -5,6 +5,7 @@ namespace App\Domain\Catalog\Models;
 use App\Domain\Listings\Models\PharmacyProduct;
 use Database\Factories\CatalogProductFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -52,6 +53,18 @@ class CatalogProduct extends Model
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class, 'product_id');
+    }
+
+    public function scopePublished(Builder $query): void
+    {
+        $query->where('status', self::PUBLISHED)->whereNotNull('first_published_at');
+    }
+
+    public function scopeMatchesSearch(Builder $query, string $search): void
+    {
+        $pattern = '%'.$search.'%';
+        $query->where(fn (Builder $variants) => $variants->whereLike('name', $pattern)
+            ->orWhereLike('manufacturer', $pattern));
     }
 
     public function pharmacyProducts(): HasMany

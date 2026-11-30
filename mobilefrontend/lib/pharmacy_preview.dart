@@ -27,7 +27,7 @@ class PharmacyPreview extends StatelessWidget {
         const Text('أقرب الصيدليات في المحلة الكبرى', style: subheading),
         const Text('بيانات تجريبية · المسافة من وسط المحلة', style: bodyMuted),
         const SizedBox(height: 8),
-        _CardRow(
+        CardRail(
           children: [
             for (final pharmacy in pharmacies)
               SizedBox(
@@ -60,7 +60,7 @@ class PharmacyPreview extends StatelessWidget {
         const SizedBox(height: 16),
         const Text('قارن أسعار الأدوية', style: subheading),
         const SizedBox(height: 8),
-        _CardRow(
+        CardRail(
           children: [
             for (final item in featuredDemoItems)
               _MedicineCard(item: item, onTap: () => onProduct(item)),
@@ -71,8 +71,8 @@ class PharmacyPreview extends StatelessWidget {
   }
 }
 
-class _CardRow extends StatelessWidget {
-  const _CardRow({required this.children});
+class CardRail extends StatelessWidget {
+  const CardRail({super.key, required this.children});
 
   final List<Widget> children;
 

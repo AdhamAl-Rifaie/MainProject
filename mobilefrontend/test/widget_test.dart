@@ -18,6 +18,9 @@ void main() {
     final queries = <String>[];
     final api = AuthApi(
       MockClient((request) async {
+        if (request.url.path.endsWith('/pharmacies/nearby')) {
+          return http.Response('{"data":[]}', 200);
+        }
         final query = request.url.queryParameters['q'];
         if (query != null) queries.add(query);
         return http.Response(
@@ -33,7 +36,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('أقرب الصيدليات في المحلة الكبرى'), findsOneWidget);
+    expect(find.text('أقرب الصيدليات بعروض نشطة'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await _openMedicineSearch(tester);
     await tester.enterText(find.byType(TextField), 'pan');
     await tester.pump(const Duration(milliseconds: 300));
     expect(queries, isEmpty);
@@ -48,6 +53,65 @@ void main() {
     expect(find.text('Database result'), findsOneWidget);
     expect(find.text('First page'), findsNothing);
   });
+
+  testWidgets(
+    'Local medicine search debounces one request and includes imported pages',
+    (tester) async {
+      final searches = <Uri>[];
+      final api = AuthApi(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/pharmacies/nearby')) {
+            return http.Response('{"data":[]}', 200);
+          }
+          if (request.url.path == '/api/v1/catalog/products') {
+            return http.Response(
+              '{"data":[{"id":42,"name":"Pilot sample","product_type":"medicine"}],"links":{"next":null}}',
+              200,
+            );
+          }
+          searches.add(request.url);
+          return http.Response(
+            request.url.queryParameters['page'] == '1'
+                ? '{"data":[{"source":"published","product":{"id":42,"name":"Published Panadol","product_type":"medicine"}},{"source":"imported","product":{"id":42,"name":"Imported Panadol","arabic_name":"","company":"Imported manufacturer","image_url":"https://example.test/placeholder.jpg"}}],"links":{"next":"page2"}}'
+                : '{"data":[{"source":"imported","product":{"id":99,"name":"Later result","arabic_name":"","company":"Other manufacturer","image_url":"https://example.test/placeholder.jpg"}}],"links":{"next":null}}',
+            200,
+          );
+        }),
+        baseUrl: 'https://example.test/api/v1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShopScreen(
+            userName: 'Guest',
+            api: api,
+            includeImportedSearch: true,
+            onExit: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openMedicineSearch(tester);
+      await tester.enterText(find.byType(TextField), 'pa');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField), 'panadol');
+      await tester.pump(const Duration(milliseconds: 499));
+      expect(searches, isEmpty);
+      expect(find.text('Pilot sample'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pumpAndSettle();
+      expect(searches.single.path, '/api/v1/catalog/local-search');
+      expect(searches.single.queryParameters['q'], 'panadol');
+      expect(find.text('Published Panadol'), findsOneWidget);
+      expect(find.text('Imported Panadol'), findsOneWidget);
+      expect(find.textContaining('مستورد · قيد المراجعة'), findsOneWidget);
+      await tester.tap(find.text('عرض المزيد'));
+      await tester.pumpAndSettle();
+      expect(searches, hasLength(2));
+      expect(searches.last.queryParameters['page'], '2');
+      expect(searches.last.queryParameters['q'], 'panadol');
+      expect(find.text('Later result'), findsOneWidget);
+    },
+  );
 
   testWidgets('Catalog product opens a sortable comparison preview', (
     tester,
@@ -115,6 +179,91 @@ void main() {
     expect(find.text('عرض السلة'), findsNothing);
   });
 
+  testWidgets('Published product compares live offers and retries pagination', (
+    tester,
+  ) async {
+    final priceResponse = Completer<http.Response>();
+    final requests = <Uri>[];
+    var pageTwoAttempts = 0;
+    final api = AuthApi(
+      MockClient((request) async {
+        if (!request.url.path.endsWith('/offers')) {
+          return http.Response(
+            '{"data":[{"id":42,"name":"Published package","product_type":"medicine"}],"links":{"next":null}}',
+            200,
+          );
+        }
+        requests.add(request.url);
+        if (request.url.queryParameters['sort'] == 'price') {
+          return priceResponse.future;
+        }
+        if (request.url.queryParameters['page'] == '1') {
+          return http.Response(
+            '{"data":[{"id":1,"price":"70.25","distance_km":0.4,"pharmacy":{"id":1,"name":"Nearby pharmacy","address":"Test address","city":null}}],"links":{"next":"page2"}}',
+            200,
+          );
+        }
+        if (pageTwoAttempts++ == 0) return http.Response('{}', 500);
+        return http.Response(
+          '{"data":[{"id":2,"price":"55.00","distance_km":null,"pharmacy":{"id":2,"name":"Second pharmacy","address":"Other address","city":null}}],"links":{"next":null}}',
+          200,
+        );
+      }),
+      baseUrl: 'https://example.test/api/v1',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShopScreen(userName: 'Guest', api: api, onExit: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final product = find.text('Published package');
+    await tester.scrollUntilVisible(
+      product,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(product);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'قارن الأسعار'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(requests.single.path, '/api/v1/catalog/products/42/offers');
+    expect(requests.single.queryParameters, containsPair('sort', 'price'));
+    expect(
+      requests.single.queryParameters,
+      containsPair('latitude', '30.970632'),
+    );
+    expect(
+      requests.single.queryParameters,
+      containsPair('longitude', '31.166902'),
+    );
+
+    await tester.tap(find.text('الأقرب'));
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters, containsPair('sort', 'distance'));
+    expect(find.text('Nearby pharmacy'), findsOneWidget);
+    expect(find.text('70.25 ج.م'), findsOneWidget);
+    expect(find.text('Test address · 0.4 كم'), findsOneWidget);
+    expect(find.text('أضف للسلة'), findsNothing);
+    priceResponse.complete(
+      http.Response('{"data":[],"links":{"next":null}}', 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby pharmacy'), findsOneWidget);
+
+    await tester.tap(find.text('عرض المزيد'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby pharmacy'), findsOneWidget);
+    await tester.tap(find.text('تعذّر تحميل العروض. حاول مرة أخرى'));
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters, containsPair('page', '2'));
+    expect(find.text('Second pharmacy'), findsOneWidget);
+    expect(find.text('Other address · المسافة غير متاحة'), findsOneWidget);
+    expect(find.text('عرض المزيد'), findsNothing);
+  });
+
   testWidgets(
     'Slow search keeps the previous results beside a delayed spinner',
     (tester) async {
@@ -138,6 +287,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await _openMedicineSearch(tester);
       await tester.enterText(find.byType(TextField), 'missing');
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 999));
@@ -180,16 +330,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BackButton), findsNothing);
 
+      await _openMedicineSearch(tester);
       await tester.enterText(find.byType(TextField), 'panadol');
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('البحث'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text('محتاج إيه النهاردة؟'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
+      expect(find.byType(TextField), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Home item'),
         180,
@@ -207,6 +355,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Home item'), findsOneWidget);
       expect(find.text('Stale result'), findsNothing);
+      await _openMedicineSearch(tester);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
     },
   );
 
@@ -270,6 +423,7 @@ void main() {
     expect(find.text('السلة فاضية'), findsOneWidget);
     await tester.tap(find.text('ابدأ التسوق'));
     await tester.pumpAndSettle();
+    await _openMedicineSearch(tester);
     final item = find.text('دواء تجريبي');
     await tester.ensureVisible(item);
     await tester.tap(item);
@@ -356,4 +510,9 @@ void main() {
     expect(find.text('84 ج.م للعبوة'), findsOneWidget);
     expect(find.text('تأكيد الطلب التجريبي · 161 ج.م'), findsOneWidget);
   });
+}
+
+Future<void> _openMedicineSearch(WidgetTester tester) async {
+  await tester.tap(find.text('ابحث عن دواء أو منتج صحي'));
+  await tester.pumpAndSettle();
 }

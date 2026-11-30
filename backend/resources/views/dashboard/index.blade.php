@@ -77,6 +77,9 @@
                             @else
                                 {{ ucfirst(str_replace('_', ' ', $pharmacy->pivot->role)) }}
                             @endif
+                            @if (!$developer && app()->environment('local') && $pharmacy->status === \App\Models\Pharmacy::ACTIVE)
+                                <a href="{{ route('dashboard.pickup-orders.index', $pharmacy) }}">Pickup orders</a>
+                            @endif
                         </td>
                     </tr>
                 @empty

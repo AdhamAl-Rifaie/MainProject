@@ -1,5 +1,11 @@
 # Next Development Stage
 
+Stage L and Stage S are implemented, and Stage O has a local pickup workflow. The next work is Stage M reviewed catalog matching, delivery and the remaining order lifecycle. The [current stage](current-stage.md) and [project ledger](project-status.md) record the current rollout and verification.
+
+The remainder of this file is the original Stage L plan retained for reference.
+
+## Historical Stage L plan
+
 ## 1. Current Project Status
 
 The Laravel backend has completed Foundation (F), Identity & Access (I), Canonical Catalog (C), and Pharmacy Management (P). Stage P is implemented and has verification evidence for isolated SQLite and PostgreSQL 18. Canonical catalog tables and APIs exist, and Stage M import groundwork has staged 27,617 Egyptian Drug Database records locally, but those records are not yet approved canonical products.

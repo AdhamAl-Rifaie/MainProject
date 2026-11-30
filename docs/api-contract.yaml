@@ -1,19 +1,48 @@
 openapi: 3.1.0
 info:
-  title: AGZAKHANA identity, pharmacy management and catalog
+  title: AGZAKHANA identity, pharmacy management, catalog and discovery
   version: 1.0.0
   description: >
     Identity and pharmacy-local routes also accept the existing /api prefix.
     Canonical catalog and Stage P pharmacy routes are available under /api/v1.
     Browser dashboard sessions use separate same-origin web routes.
-    Authenticated requests use a bearer token. The API allows 120 requests
+    Authenticated requests use a bearer token or a first-party session cookie.
+    The API allows 120 requests
     per minute per authenticated user or guest IP. Sign-in and registration
     additionally allow 20 per IP and 5 per email/IP pair per minute.
 servers:
   - url: /api/v1
 security:
   - bearerAuth: []
+  - cookieAuth: []
 paths:
+  /dashboard/session:
+    servers:
+      - url: /
+    post:
+      security: []
+      summary: Sign in the same-origin browser dashboard
+      description: Fetch /sanctum/csrf-cookie first and send the X-XSRF-TOKEN request header.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+      responses:
+        '200': {description: Authenticated account with a Laravel session cookie}
+        '419': {description: CSRF verification failed}
+        '422': {description: Invalid credentials}
+        '429': {$ref: '#/components/responses/Throttle'}
+    delete:
+      summary: End the same-origin browser session
+      responses:
+        '204': {description: Browser session ended}
+        '419': {description: CSRF verification failed}
   /register:
     post:
       security: []
@@ -353,6 +382,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/CatalogProductType'
         - {name: category_id, in: query, schema: {type: integer, minimum: 1}}
+        - {name: q, in: query, description: Search the product name or manufacturer, schema: {type: string, maxLength: 100}}
         - $ref: '#/components/parameters/CatalogPage'
         - $ref: '#/components/parameters/CatalogPageSize'
       responses:
@@ -377,6 +407,69 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/CatalogVariantResult'}
         '404': {description: Catalog product not found}
+  /catalog/products/{catalogProductId}/offers:
+    get:
+      security: []
+      summary: Compare active offers for one published variant
+      description: >
+        Only active and platform-verified pharmacies may appear. A listing
+        represents an offer and requires pharmacy confirmation for fulfillment.
+        Supply both coordinates to calculate straight-line distances. Distance
+        order puts offers without known coordinates last. Equal distances sort
+        by price, and equal prices sort by listing ID.
+      parameters:
+        - {name: catalogProductId, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/CatalogPage'
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+        - {name: sort, in: query, schema: {type: string, enum: [price, distance], default: price}}
+        - {name: latitude, in: query, description: Required with longitude or distance sorting, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: longitude, in: query, description: Required with latitude or distance sorting, schema: {type: number, minimum: -180, maximum: 180}}
+      responses:
+        '200':
+          description: Paginated offers for the selected variant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/ProductOffer'}}
+                  links: {type: object}
+                  meta: {type: object}
+        '404': {description: Catalog product not found}
+        '422': {description: 'Invalid coordinates, sort, or pagination'}
+        '429': {$ref: '#/components/responses/Throttle'}
+  /catalog/local-search:
+    get:
+      security: []
+      summary: Search published variants and imported medicine previews in local development
+      description: Each row identifies its source. Published variants appear first. Imported IDs remain scoped to the staging dataset.
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200':
+          description: Paginated results with a source marker and product payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [source, product]
+                      properties:
+                        source: {type: string, enum: [published, imported]}
+                        product: {type: object}
+                  links: {type: object}
+                  meta: {type: object}
+        '404': {description: Local preview unavailable}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+        '429': {$ref: '#/components/responses/Throttle'}
   /admin/products:
     post:
       summary: Create an exact variant as a platform admin
@@ -616,6 +709,117 @@ paths:
         '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {description: 'Invalid settings, schedule, or pharmacy selection'}
+  /pharmacies:
+    get:
+      security: []
+      summary: Search public pharmacies by name, address or city
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200': {description: 'Paginated public pharmacies with id, name, address, city and nullable image_url'}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+  /pharmacies/nearby:
+    get:
+      security: []
+      summary: List the six closest eligible pharmacies with active offers
+      description: Only active listings for published variants count. Distance is measured in a straight line from the supplied coordinates.
+      parameters:
+        - {name: latitude, in: query, required: true, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: longitude, in: query, required: true, schema: {type: number, minimum: -180, maximum: 180}}
+      responses:
+        '200':
+          description: Nearby pharmacies ordered by distance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 6
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PublicPharmacy'
+                        - type: object
+                          required: [distance_km, active_offers_count]
+                          properties:
+                            distance_km: {type: number, minimum: 0}
+                            active_offers_count: {type: integer, minimum: 1}
+        '422': {description: Missing or invalid coordinates}
+  /pharmacies/{pharmacyId}/photo:
+    get:
+      security: []
+      summary: Get the image for an eligible public pharmacy
+      parameters:
+        - {name: pharmacyId, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: The pharmacy photo}
+        '404': {description: Pharmacy or photo unavailable}
+  /pharmacies/{pharmacyId}/products:
+    get:
+      security: []
+      summary: List the published variants actively offered by one public pharmacy
+      parameters:
+        - {name: pharmacyId, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogPageSize'
+      responses:
+        '200': {description: 'Paginated listings with id, price as a two-decimal EGP string, and the exact catalog product'}
+        '404': {description: Pharmacy unavailable}
+  /orders:
+    get:
+      summary: List the signed-in customer's saved pickup orders
+      parameters:
+        - $ref: '#/components/parameters/CatalogPage'
+      responses:
+        '200': {description: 'Paginated order summaries with status and total_minor'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      summary: Submit a pickup request in local or test environments
+      description: The server checks listing eligibility and expected prices and saves item snapshots. Retry the same payload with the same checkout key to retrieve the original order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pharmacy_id, checkout_key, items]
+              properties:
+                pharmacy_id: {type: integer, minimum: 1}
+                checkout_key: {type: string, format: uuid}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items:
+                    type: object
+                    required: [listing_id, quantity, unit_price_minor]
+                    properties:
+                      listing_id: {type: integer, minimum: 1}
+                      quantity: {type: integer, minimum: 1, maximum: 99}
+                      unit_price_minor: {type: integer, minimum: 0, maximum: 9999999999}
+      responses:
+        '201': {description: New pickup order pending pharmacy confirmation}
+        '200': {description: Existing pickup order returned for the same submission}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Pharmacy or pickup workflow unavailable}
+        '409': {description: 'A listing changed, the pharmacy is unavailable, or the key was reused with different items'}
+        '422': {description: Invalid checkout payload}
+  /orders/{orderId}:
+    get:
+      summary: Retrieve an owned pickup order with status history and item snapshots
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: 'Order detail with id, pharmacy_name, currency, total_minor, history and items'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Pickup order unavailable for this customer}
   /pharmacy/listings:
     parameters:
       - $ref: '#/components/parameters/PharmacyContext'
@@ -630,25 +834,105 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/PharmacySelection'}
     post:
-      summary: Create a listing for one published catalog variant
+      summary: List a published catalog variant or submit a new medicine as a draft
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [catalog_product_id, price]
+              required: [price]
+              oneOf:
+                - required: [catalog_product_id]
+                - required: [medicine]
               properties:
                 catalog_product_id: {type: integer, minimum: 1}
+                medicine:
+                  type: object
+                  additionalProperties: false
+                  required: [name, category_id]
+                  properties:
+                    name: {type: string, minLength: 1, maxLength: 255}
+                    category_id: {type: integer, minimum: 1, description: 'An existing medicine category'}
+                    manufacturer: {type: [string, 'null'], maxLength: 255}
                 price: {type: number, minimum: 0, maximum: 99999999.99, description: 'Egyptian pound amount stored with two decimal places'}
                 local_name: {type: [string, 'null'], maxLength: 255}
                 local_sku: {type: [string, 'null'], maxLength: 255}
       responses:
-        '201': {description: 'Listing created with its catalog variant and active status'}
+        '201': {description: 'Existing published variant with an active listing, or a new catalog draft with an inactive listing'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: 'Catalog variant or listing unavailable'}
-        '422': {description: 'Invalid pharmacy selection, draft variant, duplicate listing, or invalid payload'}
+        '422': {description: 'Invalid pharmacy selection, unpublished catalog reference, duplicate listing or draft, or invalid payload'}
+  /pharmacy/orders:
+    get:
+      summary: List the selected pharmacy's pickup orders
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+        - $ref: '#/components/parameters/CatalogPage'
+      responses:
+        '200': {description: 'Paginated orders with items, pickup status history, next_statuses and summary counts'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/PharmacySelection'}
+  /pharmacy/orders/{orderId}/status:
+    patch:
+      summary: Advance an order in the selected pharmacy's local pickup workflow
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+        - {name: orderId, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {enum: [accepted, rejected, preparing, ready_for_pickup, completed]}
+      responses:
+        '200': {description: Updated pharmacy order}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Order or local pickup workflow unavailable}
+        '409': {description: Invalid transition from the current status}
+        '422': {description: Invalid status or pharmacy selection}
+  /pharmacy/team:
+    get:
+      summary: List the team for a pharmacy owned by the signed-in account
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+        - $ref: '#/components/parameters/CatalogPage'
+      responses:
+        '200': {description: 'Paginated team members with local membership roles'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /pharmacy/team/manager:
+    put:
+      summary: Appoint a registered account as a local pharmacy manager
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 255}
+      responses:
+        '204': {description: Manager membership recorded}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Ineligible account or invalid pharmacy selection}
+  /pharmacy/team/manager/{managerId}:
+    delete:
+      summary: Remove a manager from a pharmacy owned by the signed-in account
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+        - {name: managerId, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '204': {description: Manager membership removed}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: The account is not a manager of this pharmacy}
   /pharmacy/listings/{listing}:
     parameters:
       - $ref: '#/components/parameters/PharmacyContext'
@@ -701,10 +985,11 @@ paths:
         '200': {description: 'Listing status updated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: 'Listing unavailable within the selected pharmacy'}
-        '422': {description: 'Invalid status or pharmacy selection'}
+        '422': {description: 'Invalid status, invalid pharmacy selection, or attempt to activate an unpublished medicine'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer}
+    cookieAuth: {type: apiKey, in: cookie, name: laravel_session}
   parameters:
     CatalogProduct: {name: catalogProduct, in: path, required: true, schema: {type: integer, minimum: 1}}
     CatalogProductType: {name: product_type, in: query, schema: {enum: [medicine, cosmetic, supplement]}}
@@ -783,6 +1068,25 @@ components:
     Forbidden: {description: 'Role, membership or account status does not permit access'}
     PharmacySelection: {description: Missing or invalid pharmacy selection or invalid product fields}
   schemas:
+    PublicPharmacy:
+      type: object
+      required: [id, name, address, city, image_url]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        address: {type: string}
+        city: {type: [string, 'null']}
+        image_url: {type: [string, 'null'], format: uri}
+    ProductOffer:
+      type: object
+      required: [id, catalog_product_id, price, currency, distance_km, pharmacy]
+      properties:
+        id: {type: integer}
+        catalog_product_id: {type: integer}
+        price: {type: string, pattern: '^[0-9]+\.[0-9]{2}$', example: '55.25'}
+        currency: {type: string, const: EGP}
+        distance_km: {type: [number, 'null'], minimum: 0}
+        pharmacy: {$ref: '#/components/schemas/PublicPharmacy'}
     PharmacyProfileInput:
       type: object
       description: Set or clear both coordinate fields together. Create requires name and address.

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Listings;
 
 use App\Domain\Catalog\Models\CatalogProduct;
+use App\Domain\Catalog\Models\Category;
 use App\Domain\Listings\Models\PharmacyProduct;
 use App\Models\Pharmacy;
 use App\Models\User;
@@ -63,6 +64,74 @@ class PharmacyListingsTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('catalog_product_id');
         $this->assertDatabaseCount('pharmacy_products', 1);
+    }
+
+    public function test_staff_can_create_a_private_medicine_and_listing_without_a_catalog_id(): void
+    {
+        [, $pharmacy] = $this->eligibleOwner();
+        $staff = User::factory()->create(['role' => User::ROLE_STAFF]);
+        $pharmacy->users()->attach($staff, ['role' => User::ROLE_STAFF]);
+        $category = Category::create(['name' => 'Medicines', 'product_type' => CatalogProduct::MEDICINE]);
+        $payload = [
+            'medicine' => ['name' => 'Example 20 mg · 10 tablets', 'category_id' => $category->id, 'manufacturer' => 'Example Labs'],
+            'price' => 35.5,
+            'local_sku' => 'NEW-001',
+        ];
+        $this->actingAs($staff, 'sanctum');
+
+        $response = $this->postJson(self::LISTINGS, $payload)->assertCreated()
+            ->assertJsonPath('listing.catalog_product.status', CatalogProduct::DRAFT)
+            ->assertJsonPath('listing.listing_status', PharmacyProduct::INACTIVE)
+            ->assertJsonPath('listing.pharmacy_id', $pharmacy->id)
+            ->assertJsonPath('listing.price', '35.50')
+            ->assertJsonPath('listing.local_sku', 'NEW-001');
+        $listingId = $response->json('listing.id');
+        $productId = $response->json('listing.catalog_product_id');
+
+        $this->getJson(self::LISTINGS)->assertOk()->assertJsonPath('data.0.id', $listingId);
+        $this->getJson('/api/v1/catalog/products/'.$productId)->assertNotFound();
+        $this->getJson('/api/v1/pharmacies/'.$pharmacy->id.'/products')->assertOk()->assertJsonCount(0, 'data');
+        $this->patchJson(self::LISTINGS.'/'.$listingId.'/status', [
+            'listing_status' => PharmacyProduct::ACTIVE,
+        ])->assertUnprocessable()->assertJsonValidationErrors('listing_status');
+        $this->postJson(self::LISTINGS, $payload)->assertUnprocessable()->assertJsonValidationErrors('medicine.name');
+        $this->assertDatabaseCount('catalog_products', 1);
+        $this->assertDatabaseCount('pharmacy_products', 1);
+        $this->assertDatabaseHas('catalog_products', [
+            'id' => $productId,
+            'category_id' => $category->id,
+            'manufacturer' => 'Example Labs',
+            'first_published_at' => null,
+        ]);
+    }
+
+    public function test_manual_medicine_creation_requires_valid_fields_and_pharmacy_membership(): void
+    {
+        [$owner, $pharmacy] = $this->eligibleOwner();
+        $category = Category::create(['name' => 'Medicines', 'product_type' => CatalogProduct::MEDICINE]);
+        $cosmetics = Category::create(['name' => 'Cosmetics', 'product_type' => CatalogProduct::COSMETIC]);
+        $existing = CatalogProduct::factory()->published()->create();
+        $payload = ['medicine' => ['name' => 'Example', 'category_id' => $category->id], 'price' => 10];
+        $headers = ['X-Pharmacy-ID' => (string) $pharmacy->id];
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_DEVELOPER]), 'sanctum');
+        $this->postJson(self::LISTINGS, $payload, $headers)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_OWNER]), 'sanctum');
+        $this->postJson(self::LISTINGS, $payload, $headers)->assertForbidden();
+
+        $this->actingAs($owner, 'sanctum');
+        $this->postJson(self::LISTINGS, ['price' => 10])->assertUnprocessable()
+            ->assertJsonValidationErrors(['catalog_product_id', 'medicine']);
+        $this->postJson(self::LISTINGS, $payload + ['catalog_product_id' => $existing->id])->assertUnprocessable()
+            ->assertJsonValidationErrors('catalog_product_id');
+        $this->postJson(self::LISTINGS, [
+            'medicine' => ['name' => ' ', 'category_id' => $cosmetics->id],
+            'price' => 10,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['medicine.name', 'medicine.category_id']);
+        $this->postJson(self::LISTINGS, array_replace_recursive($payload, [
+            'medicine' => ['status' => CatalogProduct::PUBLISHED],
+        ]))->assertUnprocessable()->assertJsonValidationErrors('medicine');
+        $this->assertDatabaseCount('catalog_products', 1);
+        $this->assertDatabaseCount('pharmacy_products', 0);
     }
 
     public function test_cross_tenant_access_and_multi_pharmacy_selection_are_enforced(): void

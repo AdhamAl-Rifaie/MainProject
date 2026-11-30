@@ -2,6 +2,7 @@
 
 namespace App\Domain\Identity\Queries;
 
+use App\Domain\Catalog\Models\CatalogProduct;
 use App\Models\Pharmacy;
 use App\Models\Product;
 use App\Models\User;
@@ -26,6 +27,7 @@ class IdentityMetrics
             'pending_pharmacies' => (clone $pharmacies)->where('status', Pharmacy::PENDING)->count(),
             'suspended_pharmacies' => $pharmacies->where('status', Pharmacy::SUSPENDED)->count(),
             'total_products' => Product::count(),
+            'total_catalog_products' => CatalogProduct::count(),
         ];
     }
 }

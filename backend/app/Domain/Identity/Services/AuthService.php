@@ -49,6 +49,12 @@ class AuthService
         return $user;
     }
 
+    /** @param array{email: string, password: string} $credentials */
+    public function authenticateBrowser(array $credentials): User
+    {
+        return $this->authenticate($credentials);
+    }
+
     public function logout(User $user): void
     {
         $user->currentAccessToken()->delete();

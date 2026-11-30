@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Listings\Models\PharmacyProduct;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -47,6 +48,11 @@ class Pharmacy extends Model
         return $this->belongsToMany(User::class, 'pharmacy_memberships')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    public function scopePubliclyDiscoverable(Builder $query): void
+    {
+        $query->where('status', self::ACTIVE)->whereNotNull('platform_verified_at');
     }
 
     public function products(): HasMany

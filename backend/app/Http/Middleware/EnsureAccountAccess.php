@@ -16,11 +16,15 @@ class EnsureAccountAccess
     {
         $user = $request->user();
 
-        if ($request->hasSession() && ($user->suspended_at !== null
+        if ($request->hasSession() && Auth::guard('web')->check() && ($user->suspended_at !== null
             || $request->session()->get('dashboard_auth_version') !== $user->session_version)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+
+            if ($request->expectsJson()) {
+                abort(401, 'Your browser session has ended.');
+            }
 
             return redirect()->route('login');
         }
