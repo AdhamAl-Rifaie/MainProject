@@ -2,10 +2,10 @@
 
 The React dashboard uses Tailwind CSS, Arabic RTL layout, and the mobile app's Cairo typeface and blue palette.
 
-Run Laravel from `backend` on port 8011.
+Run Laravel from `backend` on port 8000.
 
 ```sh
-php artisan serve --host=127.0.0.1 --port=8011
+php artisan serve --host=127.0.0.1 --port=8000
 ```
 
 Run the client from `frontend`.
@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local dashboard](http://127.0.0.1:5173). The [demo walkthrough](../backend/MD/DEMO_PICKUP_ORDER_FLOW.md) lists the five local accounts and how to seed them.
+Open [the local dashboard](http://127.0.0.1:3000). The [demo walkthrough](../backend/MD/DEMO_PICKUP_ORDER_FLOW.md) lists the five local accounts and how to seed them.
 
 | Workspace | Actions |
 |---|---|
