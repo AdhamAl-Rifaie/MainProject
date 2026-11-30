@@ -13,7 +13,7 @@ Every product detail has a **قارن الأسعار** button. Published product
 To test search across published products and all imported medicines, start the local Laravel server on port 8000 and run this from `mobilefrontend`.
 
 ```sh
-flutter run -d chrome --web-port=8091 --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1 --dart-define=ENABLE_STAGED_CATALOG_PREVIEW=true
+flutter run -d chrome --web-port=8091 --dart-define=ENABLE_STAGED_CATALOG_PREVIEW=true
 ```
 
 The debug preview searches the database after 500 ms without typing. It labels imported matches as awaiting review and keeps published variants linked to live offers and checkout.
@@ -22,13 +22,7 @@ The pharmacy cards use illustrative Pexels photos under the [Pexels license](htt
 
 The local Laravel photos reuse those same assets. Delta uses Masar's photo, Station uses Al Ward's, Palms uses Al Senabel's, and Safwa uses Al Manara's.
 
-To connect email authentication and the published catalog to a Laravel server running on port 8000, run this on the Android emulator:
-
-```sh
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
-```
-
-Use your backend's HTTPS API URL for release builds. The welcome illustration comes from the supplied reference. The placeholder product photo by Etatics Inc. is from [Pexels](https://www.pexels.com/photo/a-close-up-shot-of-pills-13105348/). The bundled Cairo font includes its [OFL license](assets/fonts/Cairo-OFL.txt).
+Debug builds connect to Laravel on port 8000 by default, using `127.0.0.1` on the web and desktop or `10.0.2.2` on the Android emulator. For a physical device or a different backend, pass its API URL with `--dart-define=API_BASE_URL=...`. Release builds require an explicit HTTPS API URL. The welcome illustration comes from the supplied reference. The placeholder product photo by Etatics Inc. is from [Pexels](https://www.pexels.com/photo/a-close-up-shot-of-pills-13105348/). The bundled Cairo font includes its [OFL license](assets/fonts/Cairo-OFL.txt).
 
 A new Flutter project.
 

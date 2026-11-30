@@ -38,8 +38,14 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  static const _apiBase = String.fromEnvironment('API_BASE_URL');
-  static const _storageKey = 'pharmacy-marketplace.token.$_apiBase';
+  static final _apiBase = const bool.hasEnvironment('API_BASE_URL')
+      ? const String.fromEnvironment('API_BASE_URL')
+      : kDebugMode
+      ? (!kIsWeb && defaultTargetPlatform == TargetPlatform.android
+            ? 'http://10.0.2.2:8000/api/v1'
+            : 'http://127.0.0.1:8000/api/v1')
+      : '';
+  static final _storageKey = 'pharmacy-marketplace.token.$_apiBase';
   static const _storage = FlutterSecureStorage();
 
   final _client = http.Client();
