@@ -11,6 +11,8 @@ import 'offer_comparison.dart';
 import 'pharmacy_directory.dart';
 import 'pharmacy_preview.dart';
 import 'pickup_orders.dart';
+import 'prescription_requests.dart';
+import 'public_pharmacy.dart';
 import 'shop_demo.dart';
 
 class ShopScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class ShopScreen extends StatefulWidget {
     this.api,
     this.token,
     this.includeImportedSearch = false,
+    this.enablePrescriptions = false,
   });
   final String userName;
   final VoidCallback onExit;
@@ -29,6 +32,7 @@ class ShopScreen extends StatefulWidget {
   final String? token;
   final bool isGuest;
   final bool includeImportedSearch;
+  final bool enablePrescriptions;
 
   @override
   State<ShopScreen> createState() => _ShopScreenState();
@@ -42,6 +46,8 @@ class _ShopScreenState extends State<ShopScreen> {
   bool _submittingPickup = false;
 
   bool get _demo => widget.api == null;
+  bool get _canSendPrescription =>
+      widget.enablePrescriptions && widget.api != null && widget.token != null;
   int get _quantity =>
       _cart.values.fold(0, (sum, quantity) => sum + quantity) +
       _pickupCart.quantity;
@@ -52,6 +58,11 @@ class _ShopScreenState extends State<ShopScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   void _openProduct(CatalogItem item) {
+    if (item.drugEyePrice != null) {
+      _open(ProductScreen(item: item));
+      return;
+    }
+
     final demoOffers = demoOffersFor(item);
     _open(
       ProductScreen(
@@ -64,6 +75,34 @@ class _ShopScreenState extends State<ShopScreen> {
 
   void _openPharmacy(DemoPharmacy pharmacy) =>
       _open(PharmacyPreviewScreen(pharmacy: pharmacy, onProduct: _openProduct));
+
+  void _prescriptions() =>
+      _open(PrescriptionRequestsScreen(api: widget.api!, token: widget.token!));
+
+  void _choosePrescriptionPharmacy() => _open(
+    PharmacyDirectoryScreen(
+      api: widget.api!,
+      onProduct: _openProduct,
+      onSelect: _sendPrescription,
+    ),
+  );
+
+  Future<void> _sendPrescription(PublicPharmacy pharmacy) async {
+    final navigator = Navigator.of(context);
+    final sent = await navigator.push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SubmitPrescriptionScreen(
+          api: widget.api!,
+          token: widget.token!,
+          pharmacy: pharmacy,
+        ),
+      ),
+    );
+    if (!mounted || sent != true) return;
+    navigator.popUntil((route) => route.isFirst);
+    setState(() => _tab = 1);
+    _prescriptions();
+  }
 
   void _compare(CatalogItem item, int quantity, List<DemoListing> demoOffers) {
     final api = widget.api;
@@ -246,6 +285,7 @@ class _ShopScreenState extends State<ShopScreen> {
 
   Widget _home() => MarketplaceHome(
     api: widget.api,
+    onPrescription: _canSendPrescription ? _choosePrescriptionPharmacy : null,
     onSearch: () => _open(
       MedicineSearchScreen(
         api: widget.api,
@@ -315,7 +355,11 @@ class _ShopScreenState extends State<ShopScreen> {
 
   Widget _orderList() {
     if ((widget.api, widget.token) case (final api?, final token?)) {
-      return PickupOrdersTab(api: api, token: token);
+      return PickupOrdersTab(
+        api: api,
+        token: token,
+        onPrescriptions: _canSendPrescription ? _prescriptions : null,
+      );
     }
     return ListView(
       padding: const EdgeInsets.all(16),

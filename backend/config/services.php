@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'drug_eye' => [
+        'local_certificate_sha256' => env('DRUG_EYE_LOCAL_CERTIFICATE_SHA256'),
+    ],
+
 ];

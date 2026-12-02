@@ -173,10 +173,16 @@ class PickupCartView extends StatelessWidget {
 }
 
 class PickupOrdersTab extends StatefulWidget {
-  const PickupOrdersTab({super.key, required this.api, required this.token});
+  const PickupOrdersTab({
+    super.key,
+    required this.api,
+    required this.token,
+    this.onPrescriptions,
+  });
 
   final AuthApi api;
   final String token;
+  final VoidCallback? onPrescriptions;
 
   @override
   State<PickupOrdersTab> createState() => _PickupOrdersTabState();
@@ -216,6 +222,8 @@ class _PickupOrdersTabState extends State<PickupOrdersTab> {
           ],
         ),
       ),
+      if (widget.onPrescriptions case final open?)
+        TextButton(onPressed: open, child: const Text('طلبات الروشتة')),
       Expanded(
         child: PagedResults(
           key: ValueKey(_revision),

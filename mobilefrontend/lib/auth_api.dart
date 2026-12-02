@@ -73,6 +73,14 @@ class AuthApi {
         ).toString(),
       );
 
+  Future<Map<String, dynamic>> drugEyeSearch(String query) => _request(
+    'GET',
+    Uri(
+      path: 'catalog/drug-eye-search',
+      queryParameters: {'q': query},
+    ).toString(),
+  );
+
   Future<Map<String, dynamic>> productOffers(
     int productId, {
     required int page,
@@ -120,6 +128,25 @@ class AuthApi {
   Future<Map<String, dynamic>> pickupOrder(String token, int id) =>
       _request('GET', 'orders/$id', token: token);
 
+  Future<Map<String, dynamic>> prescriptionRequests(String token, int page) =>
+      _request('GET', 'prescription-requests?page=$page', token: token);
+
+  Future<Map<String, dynamic>> submitPrescription(
+    String token, {
+    required int pharmacyId,
+    required String submissionKey,
+    required List<int> image,
+    required String filename,
+  }) {
+    final request = http.MultipartRequest('POST', _uri('prescription-requests'))
+      ..fields['pharmacy_id'] = '$pharmacyId'
+      ..fields['submission_key'] = submissionKey
+      ..files.add(
+        http.MultipartFile.fromBytes('image', image, filename: filename),
+      );
+    return _send(request, token: token);
+  }
+
   Future<Map<String, dynamic>> placePickupOrder(
     String token, {
     required int pharmacyId,
@@ -140,12 +167,7 @@ class AuthApi {
     await _request('POST', 'logout', token: token);
   }
 
-  Future<Map<String, dynamic>> _request(
-    String method,
-    String path, {
-    Map<String, Object>? data,
-    String? token,
-  }) async {
+  Uri _uri(String path) {
     final base = Uri.tryParse(baseUrl);
     if (base == null ||
         base.host.isEmpty ||
@@ -156,20 +178,34 @@ class AuthApi {
       throw const AuthFailure('Configure the API address to connect.');
     }
 
-    final directory = base.replace(
-      path: base.path.endsWith('/') ? base.path : '${base.path}/',
-    );
-    final request = http.Request(method, directory.resolve(path))
-      ..headers['Accept'] = 'application/json'
-      ..followRedirects = false;
-    if (token != null) {
-      request.headers['Authorization'] = 'Bearer $token';
-    }
+    return base
+        .replace(path: base.path.endsWith('/') ? base.path : '${base.path}/')
+        .resolve(path);
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    String path, {
+    Map<String, Object>? data,
+    String? token,
+  }) async {
+    final request = http.Request(method, _uri(path));
     if (data != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(data);
     }
+    return _send(request, token: token);
+  }
 
+  Future<Map<String, dynamic>> _send(
+    http.BaseRequest request, {
+    String? token,
+  }) async {
+    request.headers['Accept'] = 'application/json';
+    request.followRedirects = false;
+    if (token != null) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
     final response = await (() async {
       return http.Response.fromStream(await _client.send(request));
     })().timeout(const Duration(seconds: 12));

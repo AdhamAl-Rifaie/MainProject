@@ -32,6 +32,7 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
   ];
   final _search = TextEditingController();
   final _results = <CatalogItem>[];
+  final _drugEyeResults = <CatalogItem>[];
   Timer? _debounce;
   Timer? _spinnerDelay;
   int _requestVersion = 0;
@@ -41,6 +42,8 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
   bool _showSpinner = false;
   bool _failed = false;
   bool _browseStaged = false;
+  bool _drugEyeLoading = false;
+  bool _drugEyeFailed = false;
   String? _category;
 
   @override
@@ -77,6 +80,9 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
           setState(() => _showSpinner = true);
         }
       });
+    }
+    if (delaySpinner && query.runes.length >= 2) {
+      unawaited(_loadDrugEye(api, query, version));
     }
 
     try {
@@ -127,6 +133,34 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
     }
   }
 
+  Future<void> _loadDrugEye(AuthApi api, String query, int version) async {
+    setState(() {
+      _drugEyeLoading = true;
+      _drugEyeFailed = false;
+    });
+    try {
+      final response = await api.drugEyeSearch(query);
+      final results = (response['data'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(CatalogItem.fromDrugEye)
+          .toList();
+      if (!mounted || version != _requestVersion) return;
+      setState(
+        () => _drugEyeResults
+          ..clear()
+          ..addAll(results),
+      );
+    } catch (_) {
+      if (mounted && version == _requestVersion) {
+        setState(() => _drugEyeFailed = true);
+      }
+    } finally {
+      if (mounted && version == _requestVersion) {
+        setState(() => _drugEyeLoading = false);
+      }
+    }
+  }
+
   void _restart({required bool debounce}) {
     _debounce?.cancel();
     _spinnerDelay?.cancel();
@@ -137,6 +171,9 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
       _loading = debounce && widget.api != null;
       _failed = false;
       _showSpinner = false;
+      _drugEyeResults.clear();
+      _drugEyeLoading = false;
+      _drugEyeFailed = false;
     });
     if (widget.api == null) return;
     if (debounce) {
@@ -149,9 +186,36 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
     }
   }
 
+  Widget _resultTile(CatalogItem item) {
+    void openProduct() => widget.onProduct(item);
+    final price = item.drugEyePrice;
+    final subtitle = price != null && price.isNotEmpty
+        ? 'السعر المعروض: $price'
+        : item.subtitle;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Panel(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: _ProductThumbnail(url: item.imageUrl),
+          title: Text(item.name, style: subheading),
+          subtitle: subtitle.isEmpty ? null : Text(subtitle, style: bodyMuted),
+          trailing: price == null
+              ? const Icon(Icons.chevron_right)
+              : TextButton(
+                  onPressed: openProduct,
+                  child: const Text('عرض السعر'),
+                ),
+          onTap: openProduct,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _search.text.trim().toLowerCase();
+    final api = widget.api;
     final items = widget.api == null
         ? demoItems.where(
             (item) =>
@@ -217,23 +281,13 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
                           ),
                         ),
                       ),
-                    for (final item in items)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Panel(
-                          padding: EdgeInsets.zero,
-                          child: ListTile(
-                            leading: _ProductThumbnail(url: item.imageUrl),
-                            title: Text(item.name, style: subheading),
-                            subtitle: item.subtitle.isEmpty
-                                ? null
-                                : Text(item.subtitle, style: bodyMuted),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => widget.onProduct(item),
-                          ),
-                        ),
-                      ),
-                    if (items.isEmpty && !_loading && !_failed)
+                    for (final item in items) _resultTile(item),
+                    if (items.isEmpty &&
+                        !_loading &&
+                        !_failed &&
+                        !_drugEyeLoading &&
+                        !_drugEyeFailed &&
+                        _drugEyeResults.isEmpty)
                       const Panel(
                         child: Text('لم نجد نتيجة للبحث.', style: bodyMuted),
                       ),
@@ -249,6 +303,33 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
                         onPressed: _loadPage,
                         child: const Text('عرض المزيد'),
                       ),
+                    if (api != null && query.runes.length >= 2) ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('نتائج Drug Eye', style: subheading),
+                      ),
+                      if (_drugEyeLoading)
+                        const Text('جارٍ البحث في Drug Eye…', style: bodyMuted)
+                      else if (_drugEyeFailed)
+                        TextButton(
+                          onPressed: () => _loadDrugEye(
+                            api,
+                            _search.text.trim(),
+                            _requestVersion,
+                          ),
+                          child: const Text(
+                            'تعذّر البحث في Drug Eye. حاول مرة أخرى',
+                          ),
+                        )
+                      else if (_drugEyeResults.isEmpty &&
+                          !_loading &&
+                          items.isNotEmpty)
+                        const Text(
+                          'لم نجد نتائج في Drug Eye.',
+                          style: bodyMuted,
+                        ),
+                      for (final item in _drugEyeResults) _resultTile(item),
+                    ],
                   ],
                 ),
               ),

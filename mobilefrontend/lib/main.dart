@@ -224,6 +224,9 @@ class _AccountScreenState extends State<AccountScreen> {
             kDebugMode &&
             const bool.fromEnvironment('ENABLE_STAGED_CATALOG_PREVIEW'),
         token: !_demo && _role == 'customer' ? _token : null,
+        enablePrescriptions:
+            kDebugMode ||
+            const bool.fromEnvironment('ENABLE_PRESCRIPTION_REQUESTS'),
         isGuest: _browsing,
         onExit: _demo || _browsing
             ? () => setState(() {

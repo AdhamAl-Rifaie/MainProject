@@ -470,6 +470,33 @@ paths:
         '404': {description: Local preview unavailable}
         '422': {$ref: '#/components/responses/CatalogValidation'}
         '429': {$ref: '#/components/responses/Throttle'}
+  /catalog/drug-eye-search:
+    get:
+      security: []
+      summary: Search Drug Eye for medicine reference listings
+      description: Submits the name to Drug Eye and returns the medicine name and price text displayed upstream. Results carry no pharmacy offer or catalog variant ID.
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 100}}
+      responses:
+        '200':
+          description: Live Drug Eye results, which may be empty
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, price_as_listed]
+                      properties:
+                        name: {type: string}
+                        price_as_listed: {type: string}
+        '422': {$ref: '#/components/responses/CatalogValidation'}
+        '429': {$ref: '#/components/responses/Throttle'}
+        '502': {description: Drug Eye search is unavailable}
   /admin/products:
     post:
       summary: Create an exact variant as a platform admin
@@ -769,6 +796,70 @@ paths:
       responses:
         '200': {description: 'Paginated listings with id, price as a two-decimal EGP string, and the exact catalog product'}
         '404': {description: Pharmacy unavailable}
+  /prescription-requests:
+    get:
+      summary: List the signed-in customer's prescription requests and pharmacy reviews
+      responses:
+        '200': {description: Paginated prescription request summaries}
+        '404': {description: Feature unavailable outside local and test environments}
+    post:
+      summary: Submit a prescription image to one eligible pharmacy for review
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [pharmacy_id, submission_key, image]
+              properties:
+                pharmacy_id: {type: integer, minimum: 1}
+                submission_key: {type: string, maxLength: 64}
+                image: {type: string, format: binary, description: 'JPEG or PNG, up to 2 MiB'}
+      responses:
+        '200': {description: The original request from an identical retry}
+        '201': {description: Prescription request submitted}
+        '409': {description: Pharmacy is unavailable or the submission key was reused with different data}
+        '422': {description: Invalid upload or request data}
+  /pharmacy/prescription-requests:
+    get:
+      summary: List prescription requests for the selected pharmacy membership
+      parameters:
+        - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
+      responses:
+        '200': {description: Paginated summaries with id, pharmacy_name, review, reviewed_at, and created_at}
+        '403': {description: Pharmacy access denied}
+  /pharmacy/prescription-requests/{id}/image:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
+    get:
+      summary: Open the private prescription image for the selected pharmacy
+      responses:
+        '200':
+          description: Image with private, no-store cache policy
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+        '404': {description: Request not found for the selected pharmacy}
+  /pharmacy/prescription-requests/{id}/review:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
+    patch:
+      summary: Record the pharmacy's written review once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [review]
+              properties:
+                review: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Review recorded and visible to the submitting customer}
+        '404': {description: Request not found for the selected pharmacy}
+        '409': {description: Request was already reviewed}
   /orders:
     get:
       summary: List the signed-in customer's saved pickup orders

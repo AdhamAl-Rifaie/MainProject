@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AdminCatalogController;
 use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\DrugEyeSearchController;
 use App\Http\Controllers\Api\V1\LocalCatalogSearchController;
 use App\Http\Controllers\Api\V1\ProductOffersController;
 use App\Http\Controllers\Api\V1\StagedCatalogPreviewController;
@@ -12,6 +13,7 @@ Route::get('/dosage-forms', [CatalogController::class, 'dosageForms']);
 Route::get('/catalog/products', [CatalogController::class, 'index']);
 Route::get('/catalog/staged-preview', StagedCatalogPreviewController::class);
 Route::get('/catalog/local-search', LocalCatalogSearchController::class);
+Route::get('/catalog/drug-eye-search', DrugEyeSearchController::class)->middleware('throttle:30,1');
 Route::get('/catalog/products/{catalogProductId}', [CatalogController::class, 'show'])
     ->where('catalogProductId', '[1-9][0-9]{0,17}');
 Route::get('/catalog/products/{catalogProductId}/offers', ProductOffersController::class)

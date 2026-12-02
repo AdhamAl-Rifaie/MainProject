@@ -15,6 +15,7 @@ class MarketplaceHome extends StatefulWidget {
     required this.onDirectory,
     required this.onPharmacy,
     required this.onProduct,
+    this.onPrescription,
     this.demoContent,
   });
 
@@ -23,6 +24,7 @@ class MarketplaceHome extends StatefulWidget {
   final VoidCallback onDirectory;
   final ValueChanged<PublicPharmacy> onPharmacy;
   final ValueChanged<CatalogItem> onProduct;
+  final VoidCallback? onPrescription;
   final Widget? demoContent;
 
   @override
@@ -106,6 +108,14 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
               ],
             ),
           ),
+          if (widget.onPrescription case final onPrescription?) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: onPrescription,
+              icon: const Icon(Icons.upload_file),
+              label: const Text('إرسال روشتة للصيدلية'),
+            ),
+          ],
           if (widget.api != null) ...[
             const SizedBox(height: 15),
             Row(

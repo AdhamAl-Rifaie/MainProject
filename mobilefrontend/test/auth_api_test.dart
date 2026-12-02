@@ -44,6 +44,40 @@ void main() {
     },
   );
 
+  test('Prescription submission uploads an image and a retry key', () async {
+    final api = AuthApi(
+      MockClient((request) async {
+        expect(request.url.path, '/api/v1/prescription-requests');
+        expect(request.method, 'POST');
+        expect(request.headers['authorization'], 'Bearer test-token');
+        expect(
+          request.headers['content-type'],
+          startsWith('multipart/form-data;'),
+        );
+        expect(request.body, contains('name="pharmacy_id"\r\n\r\n4'));
+        expect(
+          request.body,
+          contains('name="submission_key"\r\n\r\nrequest-1'),
+        );
+        expect(
+          request.body,
+          contains('name="image"; filename="synthetic.png"'),
+        );
+        return http.Response('{"data":{"id":42}}', 201);
+      }),
+      baseUrl: 'https://example.test/api/v1',
+    );
+
+    final result = await api.submitPrescription(
+      'test-token',
+      pharmacyId: 4,
+      submissionKey: 'request-1',
+      image: [1, 2, 3],
+      filename: 'synthetic.png',
+    );
+    expect(result['data']['id'], 42);
+  });
+
   test(
     'Revoked sessions and rate-limited login return actionable errors',
     () async {

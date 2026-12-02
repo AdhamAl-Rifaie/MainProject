@@ -6,6 +6,7 @@ class CatalogItem {
     this.description,
     this.imageUrl,
     this.canonicalId,
+    this.drugEyePrice,
   });
 
   final String name;
@@ -14,6 +15,14 @@ class CatalogItem {
   final String? description;
   final String? imageUrl;
   final int? canonicalId;
+  final String? drugEyePrice;
+
+  factory CatalogItem.fromDrugEye(Map<String, dynamic> result) => CatalogItem(
+    result['name'] as String,
+    '',
+    'medicine',
+    drugEyePrice: result['price_as_listed'] as String,
+  );
 
   factory CatalogItem.fromLocalSearch(Map<String, dynamic> result) {
     final product = result['product'] as Map<String, dynamic>;

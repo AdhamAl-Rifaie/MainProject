@@ -8,6 +8,8 @@ Connected Home shows the closest eligible pharmacies with active published offer
 
 The offline demo keeps its sample pharmacy and comparison flow. The four local backend demo pharmacies each have a different illustrative stock photo. Run `php artisan migrate` and `php artisan db:seed --class=LocalPharmacyPhotosSeeder` from `backend` to add the photos to an existing local demo database.
 
+In a connected local build, sign in as a customer and tap **إرسال روشتة للصيدلية** to select a pharmacy and attach a JPEG or PNG up to 2 MiB. Use **الطلبات → طلبات الروشتة** to see the pharmacy's written review. Profile previews need `--dart-define=ENABLE_PRESCRIPTION_REQUESTS=true`.
+
 Every product detail has a **قارن الأسعار** button. Published products use Laravel pharmacy listings. The debug preview can show labeled sample offers for imported results.
 
 To test search across published products and all imported medicines, start the local Laravel server on port 8000 and run this from `mobilefrontend`.
@@ -17,6 +19,8 @@ flutter run -d chrome --web-port=8091 --dart-define=ENABLE_STAGED_CATALOG_PREVIE
 ```
 
 The debug preview searches the database after 500 ms without typing. It labels imported matches as awaiting review and keeps published variants linked to live offers and checkout.
+
+When connected to Laravel, the medicine search screen also sends queries of two or more characters to Drug Eye and shows its live results and displayed prices under **Drug Eye**. Tap a result to see its Drug Eye price on the product details screen. The offline demo uses its bundled catalog.
 
 The pharmacy cards use illustrative Pexels photos under the [Pexels license](https://www.pexels.com/license/). Sources include [Masar by cottonbro studio](https://www.pexels.com/photo/women-looking-at-the-medicine-bottles-at-the-shelves-8657370/), [Al Manara by World Sikh Organization of Canada](https://www.pexels.com/photo/man-working-in-a-pharmacy-14797854/), [Al Senabel by cottonbro studio](https://www.pexels.com/photo/interior-of-a-vintage-pharmacy-8667531/), and [Al Ward by Abdul batin](https://www.pexels.com/photo/professional-pharmacist-in-modern-drugstore-space-for-text-13119976/). The reference point is based on [GeoNames](https://www.geonames.org/360829/).
 

@@ -9,11 +9,11 @@ class ProductScreen extends StatefulWidget {
   const ProductScreen({
     super.key,
     required this.item,
-    required this.onCompare,
+    this.onCompare,
     this.lowestDemoPrice,
   });
   final CatalogItem item;
-  final ValueChanged<int> onCompare;
+  final ValueChanged<int>? onCompare;
   final int? lowestDemoPrice;
 
   @override
@@ -22,6 +22,19 @@ class ProductScreen extends StatefulWidget {
 
 class _ProductScreenState extends State<ProductScreen> {
   int _count = 1;
+
+  ({String label, String value})? get _price {
+    if (widget.item.drugEyePrice case final price?) {
+      return (
+        label: 'السعر المعروض في Drug Eye',
+        value: price.isEmpty ? 'غير متاح' : price,
+      );
+    }
+    if (widget.lowestDemoPrice case final price?) {
+      return (label: 'أقل سعر تجريبي للعبوة', value: egp(price));
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -71,16 +84,14 @@ class _ProductScreenState extends State<ProductScreen> {
         Text(widget.item.name, style: heading),
         if (widget.item.subtitle.isNotEmpty)
           Text(widget.item.subtitle, style: bodyMuted),
-        if (widget.lowestDemoPrice case final lowestDemoPrice?) ...[
+        if (_price case final price?) ...[
           const SizedBox(height: 12),
           Panel(
             child: Row(
               children: [
-                const Expanded(
-                  child: Text('أقل سعر تجريبي للعبوة', style: bodyMuted),
-                ),
+                Expanded(child: Text(price.label, style: bodyMuted)),
                 Text(
-                  egp(lowestDemoPrice),
+                  price.value,
                   style: const TextStyle(
                     color: blue,
                     fontWeight: FontWeight.w800,
@@ -116,29 +127,32 @@ class _ProductScreenState extends State<ProductScreen> {
         ),
       ],
     ),
-    bottomNavigationBar: SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            if (widget.lowestDemoPrice != null) ...[
-              CountControl(
-                count: _count,
-                onChange: (value) => setState(() => _count = value),
+    bottomNavigationBar: switch (widget.onCompare) {
+      final onCompare? => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              if (widget.lowestDemoPrice != null) ...[
+                CountControl(
+                  count: _count,
+                  onChange: (value) => setState(() => _count = value),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => onCompare(_count),
+                  child: const Text('قارن الأسعار'),
+                ),
               ),
-              const SizedBox(width: 12),
             ],
-            Expanded(
-              child: FilledButton(
-                onPressed: () => widget.onCompare(_count),
-                child: const Text('قارن الأسعار'),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
+      null => null,
+    },
   );
 }
 

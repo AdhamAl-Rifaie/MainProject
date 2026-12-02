@@ -4,6 +4,7 @@ import { api, errorMessage } from '../api'
 import { date, money, number, orderActions, orderStatuses } from '../model'
 import { useResource } from '../use-resource'
 import { Badge, Empty, Modal, Notice, Paging, ReloadButton, ResourceBody } from '../components/ui'
+import { PrescriptionRequests } from './prescriptions'
 
 export function Orders({ pharmacy, customer = false }) {
   const [page, setPage] = useState(1)
@@ -56,6 +57,7 @@ export function Orders({ pharmacy, customer = false }) {
         <Paging data={data} page={page} setPage={setPage} />
       </>}</ResourceBody>
     </section>
+    {!customer && <PrescriptionRequests key={pharmacy} pharmacy={pharmacy} />}
     {expanded && <Modal title={`طلب رقم ${number(expanded.id)}`} onClose={() => !changing && setExpanded(null)}>
       {customer
         ? <ResourceBody resource={customerDetail}>{response => <OrderDetail order={response.data} />}</ResourceBody>

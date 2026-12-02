@@ -26,6 +26,12 @@ Stage S reuses catalog search and the Stage L variant/status index. The public o
 
 The pharmacy directory exposes a public search and an active product list per eligible pharmacy. Local pickup checkout lives in `app/Domain/Orders`. It validates the current listing price and pharmacy eligibility, serializes checkout retries and snapshots order items. Customer order history is scoped by account ID. The pharmacy dashboard updates status through a membership-scoped action and the customer app refreshes the saved history.
 
+Local prescription requests let a customer select an eligible pharmacy and upload one JPEG or PNG. Laravel encrypts the image and review text at rest. Only members of the selected pharmacy can retrieve the private image and record a review. The customer can read the review under Orders. Prescription requests do not create checkout items or charges.
+
 The Home feed reuses the offer distance calculation to return the six closest eligible pharmacies with active published offers. Public pharmacy resources expose a nullable photo URL from the pharmacy's `photo_path`. Flutter keeps Home discovery separate from the debounced medicine search route.
+
+The medicine search screen also fetches live Drug Eye reference listings after 500 ms of inactivity for queries of two or more characters. Laravel retains the upstream session across the form GET and POST, parses the results table, and returns medicine names and displayed prices. Flutter labels the source and keeps catalog browsing and offer comparison available when the upstream search fails.
+
+Drug Eye uses normal TLS verification by default. For local development while its certificate is invalid, `DRUG_EYE_LOCAL_CERTIFICATE_SHA256` can be set to the trusted certificate's exact SHA-256 fingerprint in the backend's `.env`. Remove the pin after the provider fixes its certificate. Other environments require a valid upstream certificate.
 
 The React dashboard in `frontend` shares one Arabic shell across account roles. It uses first-party Laravel sessions via the Vite proxy in development and sends the selected pharmacy through `X-Pharmacy-ID`. Routes for pharmacy orders and manager assignments reuse domain actions and enforce membership on the server. Manager appointments affect only the selected pharmacy's membership record.

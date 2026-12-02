@@ -5,7 +5,9 @@ use App\Http\Controllers\Api\V1\DeveloperDashboardController;
 use App\Http\Controllers\Api\V1\PharmacyManagementController;
 use App\Http\Controllers\Api\V1\PharmacyMembershipController;
 use App\Http\Controllers\Api\V1\PickupOrderController;
+use App\Http\Controllers\Api\V1\PrescriptionRequestController;
 use App\Http\Controllers\Api\V1\ProductController;
+use App\Http\Middleware\LocalPrescriptionRequests;
 use Illuminate\Support\Facades\Route;
 
 $registerRoutes = function (string $productRouteName): void {
@@ -58,4 +60,9 @@ Route::prefix('v1/orders')->middleware(['auth:sanctum', 'account.active', 'role:
         Route::get('/', 'index');
         Route::post('/', 'store');
         Route::get('/{orderId}', 'show')->where('orderId', '[1-9][0-9]{0,17}');
+    });
+Route::prefix('v1/prescription-requests')->middleware(['auth:sanctum', 'account.active', 'role:customer', LocalPrescriptionRequests::class])
+    ->controller(PrescriptionRequestController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:10,1');
     });

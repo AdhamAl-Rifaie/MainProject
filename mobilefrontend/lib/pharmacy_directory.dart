@@ -14,10 +14,12 @@ class PharmacyDirectoryScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onProduct,
+    this.onSelect,
   });
 
   final AuthApi api;
   final ValueChanged<CatalogItem> onProduct;
+  final ValueChanged<PublicPharmacy>? onSelect;
 
   @override
   State<PharmacyDirectoryScreen> createState() =>
@@ -43,7 +45,11 @@ class _PharmacyDirectoryScreenState extends State<PharmacyDirectoryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الصيدليات')),
+    appBar: AppBar(
+      title: Text(
+        widget.onSelect == null ? 'الصيدليات' : 'اختر صيدلية للروشتة',
+      ),
+    ),
     body: Column(
       children: [
         Padding(
@@ -79,15 +85,22 @@ class _PharmacyDirectoryScreenState extends State<PharmacyDirectoryScreen> {
                   title: Text(pharmacy.name, style: subheading),
                   subtitle: Text(pharmacy.location, style: bodyMuted),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PharmacyProductsScreen(
-                        api: widget.api,
-                        pharmacy: pharmacy,
-                        onProduct: widget.onProduct,
-                      ),
-                    ),
-                  ),
+                  onTap: () {
+                    final select = widget.onSelect;
+                    if (select != null) {
+                      select(pharmacy);
+                    } else {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PharmacyProductsScreen(
+                            api: widget.api,
+                            pharmacy: pharmacy,
+                            onProduct: widget.onProduct,
+                          ),
+                        ),
+                      );
+                    }
+                  },
                 ),
               );
             },

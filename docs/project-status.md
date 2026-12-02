@@ -1,5 +1,17 @@
 # Project status
 
+## 2026-11-30 · Prescription requests
+
+The signed-in customer can select an eligible pharmacy, attach a JPEG or PNG prescription photo, and track its review under Orders. The pharmacy dashboard shows requests for the selected branch. An assigned pharmacy member can view the image and record a written response once. Laravel encrypts attachments and review text and scopes access by customer or pharmacy membership.
+
+The local schema migration is applied. Laravel order tests cover upload validation, identical retries, encryption, cross-pharmacy isolation, and returning the review to the submitting customer. A synthetic browser check verified opening the image and submitting the review in the dashboard. The workflow is enabled in local and test environments.
+
+## 2026-11-30 · Live Drug Eye medicine search
+
+Connected Flutter search forwards medicine queries to the Laravel Drug Eye endpoint after the existing typing delay. Laravel submits the upstream form and returns JSON containing medicine names and displayed prices. Flutter shows the source alongside the marketplace catalog results. Tapping a Drug Eye result opens the shared product details screen with its source and fetched price. This integration requires no migration.
+
+**Verified** with 10 Laravel search tests, 15 Flutter tests, and a live Chrome search for Panadol against the rebuilt local Flutter preview. The local backend uses the configured Drug Eye certificate fingerprint. Production availability depends on a valid upstream TLS certificate.
+
 ## 2026-11-23 · Identity and access
 
 Implemented developer operations and pharmacy membership access. Developers can add, archive, suspend and reopen pharmacies, manage local staff assignments, suspend and enable accounts, and read aggregate counts. Product records are accessible only to authorized owners and staff at active pharmacies. Developers receive the product count. Pharmacy admins can view their assigned pharmacies. Only an assigned owner can confirm a pending pharmacy.

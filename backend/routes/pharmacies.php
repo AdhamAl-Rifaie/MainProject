@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\V1\PharmacyOrderController;
 use App\Http\Controllers\Api\V1\PharmacyProfileController;
 use App\Http\Controllers\Api\V1\PharmacyReviewController;
 use App\Http\Controllers\Api\V1\PharmacyTeamController;
+use App\Http\Controllers\Api\V1\PrescriptionRequestController;
 use App\Http\Controllers\Api\V1\PublicPharmacyController;
+use App\Http\Middleware\LocalPrescriptionRequests;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/pharmacies', [PublicPharmacyController::class, 'index']);
@@ -17,6 +19,12 @@ Route::get('/pharmacies/{pharmacyId}/products', [PublicPharmacyController::class
     ->where('pharmacyId', '[1-9][0-9]{0,17}');
 
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
+    Route::prefix('pharmacy/prescription-requests')->middleware(LocalPrescriptionRequests::class)
+        ->controller(PrescriptionRequestController::class)->whereNumber('id')->group(function () {
+            Route::get('/', 'queue');
+            Route::get('/{id}/image', 'image');
+            Route::patch('/{id}/review', 'review');
+        });
     Route::get('/pharmacy/orders', [PharmacyOrderController::class, 'index']);
     Route::patch('/pharmacy/orders/{orderId}/status', [PharmacyOrderController::class, 'update'])
         ->where('orderId', '[1-9][0-9]{0,17}');

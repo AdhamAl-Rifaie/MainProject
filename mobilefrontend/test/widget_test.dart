@@ -12,16 +12,24 @@ import 'package:mobilefrontend/shop.dart';
 import 'package:mobilefrontend/shop_demo.dart';
 
 void main() {
-  testWidgets('Catalog sends only the final query after 500 ms of inactivity', (
+  testWidgets('Catalog and Drug Eye send the final query after 500 ms', (
     tester,
   ) async {
     final queries = <String>[];
+    final drugEyeQueries = <String>[];
     final api = AuthApi(
       MockClient((request) async {
         if (request.url.path.endsWith('/pharmacies/nearby')) {
           return http.Response('{"data":[]}', 200);
         }
         final query = request.url.queryParameters['q'];
+        if (request.url.path.endsWith('/catalog/drug-eye-search')) {
+          drugEyeQueries.add(query!);
+          return http.Response(
+            '{"data":[{"name":"Drug Eye match","price_as_listed":"46"}]}',
+            200,
+          );
+        }
         if (query != null) queries.add(query);
         return http.Response(
           '{"data":[{"name":"${query == null ? 'First page' : 'Database result'}","product_type":"medicine"}],"links":{"next":null}}',
@@ -50,8 +58,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
     expect(queries, ['panadol']);
+    expect(drugEyeQueries, ['panadol']);
     expect(find.text('Database result'), findsOneWidget);
+    expect(find.text('Drug Eye match'), findsOneWidget);
+    expect(find.text('السعر المعروض: 46'), findsOneWidget);
     expect(find.text('First page'), findsNothing);
+
+    await tester.tap(find.widgetWithText(TextButton, 'عرض السعر'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductScreen), findsOneWidget);
+    expect(find.text('Drug Eye match'), findsOneWidget);
+    expect(find.text('السعر المعروض في Drug Eye'), findsOneWidget);
+    expect(find.text('46'), findsOneWidget);
+    expect(find.text('قارن الأسعار'), findsNothing);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Drug Eye match'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductScreen), findsOneWidget);
+    expect(find.text('46'), findsOneWidget);
   });
 
   testWidgets(
@@ -68,6 +94,9 @@ void main() {
               '{"data":[{"id":42,"name":"Pilot sample","product_type":"medicine"}],"links":{"next":null}}',
               200,
             );
+          }
+          if (request.url.path == '/api/v1/catalog/drug-eye-search') {
+            return http.Response('{"data":[]}', 200);
           }
           searches.add(request.url);
           return http.Response(
