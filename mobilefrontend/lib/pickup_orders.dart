@@ -6,12 +6,13 @@ import 'app_theme.dart';
 import 'auth_api.dart';
 import 'catalog_item.dart';
 import 'paged_results.dart';
+import 'support.dart';
 
 String pickupMoney(int minor) => '${(minor / 100).toStringAsFixed(2)} ج.م';
 
 int listingPriceMinor(String price) => int.parse(price.replaceAll('.', ''));
 
-String _statusLabel(String status) => switch (status) {
+String pickupStatusLabel(String status) => switch (status) {
   'pending_confirmation' => 'بانتظار تأكيد الصيدلية',
   'accepted' => 'قبلت الصيدلية الطلب',
   'preparing' => 'جارٍ تجهيز الطلب',
@@ -231,17 +232,28 @@ class _PickupOrdersTabState extends State<PickupOrdersTab> {
           emptyLabel: 'لا توجد طلبات بعد.',
           buildRow: (order) => Panel(
             padding: EdgeInsets.zero,
-            child: ListTile(
-              title: Text(
-                'طلب #${order['id']} · ${order['pharmacy_name']}',
-                style: subheading,
-              ),
-              subtitle: Text(
-                _statusLabel(order['status'] as String),
-                style: bodyMuted,
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _track(order['id'] as int),
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(
+                    'طلب #${order['id']} · ${order['pharmacy_name']}',
+                    style: subheading,
+                  ),
+                  subtitle: Text(
+                    pickupStatusLabel(order['status'] as String),
+                    style: bodyMuted,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _track(order['id'] as int),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: OrderSupportButton(orderId: order['id'] as int),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -310,12 +322,15 @@ class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(order['pharmacy_name'] as String, style: heading),
-            Text(_statusLabel(order['status'] as String), style: subheading),
+            Text(
+              pickupStatusLabel(order['status'] as String),
+              style: subheading,
+            ),
             const SizedBox(height: 12),
             for (final event in (order['history'] as List).reversed)
               ListTile(
                 leading: const Icon(Icons.check_circle_outline, color: blue),
-                title: Text(_statusLabel(event['status'] as String)),
+                title: Text(pickupStatusLabel(event['status'] as String)),
                 subtitle: Text(
                   MaterialLocalizations.of(context).formatFullDate(
                     DateTime.parse(event['at'] as String).toLocal(),
@@ -333,6 +348,8 @@ class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
               'الإجمالي · ${pickupMoney(order['total_minor'] as int)}',
               style: subheading,
             ),
+            const SizedBox(height: 16),
+            OrderSupportButton(orderId: widget.orderId),
           ],
         );
       },

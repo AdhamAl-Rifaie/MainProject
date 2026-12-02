@@ -1,3 +1,10 @@
+const catalogCategories = [
+  ('أدوية', 'medicine'),
+  ('فيتامينات', 'supplement'),
+  ('عناية', 'cosmetic'),
+  ('أم وطفل', 'children'),
+];
+
 class CatalogItem {
   const CatalogItem(
     this.name,

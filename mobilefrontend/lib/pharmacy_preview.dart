@@ -7,70 +7,6 @@ import 'catalog_item.dart';
 import 'demo_catalog.dart';
 import 'shop_demo.dart' show egp;
 
-class PharmacyPreview extends StatelessWidget {
-  const PharmacyPreview({
-    super.key,
-    required this.onPharmacy,
-    required this.onProduct,
-  });
-
-  final ValueChanged<DemoPharmacy> onPharmacy;
-  final ValueChanged<CatalogItem> onProduct;
-
-  @override
-  Widget build(BuildContext context) {
-    final pharmacies = DemoPharmacy.values.toList()
-      ..sort((first, second) => first.distanceKm.compareTo(second.distanceKm));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('أقرب الصيدليات في المحلة الكبرى', style: subheading),
-        const Text('بيانات تجريبية · المسافة من وسط المحلة', style: bodyMuted),
-        const SizedBox(height: 8),
-        CardRail(
-          children: [
-            for (final pharmacy in pharmacies)
-              SizedBox(
-                width: 204,
-                child: Panel(
-                  padding: EdgeInsets.zero,
-                  child: InkWell(
-                    onTap: () => onPharmacy(pharmacy),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _PharmacyPhoto(pharmacy: pharmacy),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(pharmacy.label, style: subheading),
-                              Text(pharmacy.locationLabel, style: bodyMuted),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        const Text('قارن أسعار الأدوية', style: subheading),
-        const SizedBox(height: 8),
-        CardRail(
-          children: [
-            for (final item in featuredDemoItems)
-              _MedicineCard(item: item, onTap: () => onProduct(item)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 class CardRail extends StatelessWidget {
   const CardRail({super.key, required this.children});
 
@@ -90,41 +26,6 @@ class CardRail extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: children,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MedicineCard extends StatelessWidget {
-  const _MedicineCard({required this.item, required this.onTap});
-
-  final CatalogItem item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final offers = demoOffersFor(item);
-    return SizedBox(
-      width: 204,
-      child: Panel(
-        padding: EdgeInsets.zero,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.name, style: subheading),
-                Text(item.subtitle, style: bodyMuted),
-                const SizedBox(height: 6),
-                const Spacer(),
-                Text('من ${egp(offers.first.price)}', style: subheading),
-                Text('${offers.length} عروض تجريبية', style: bodyMuted),
-              ],
-            ),
           ),
         ),
       ),

@@ -12,6 +12,10 @@ void main() {
   testWidgets(
     'Customer browses a pharmacy, places an order and refreshes tracking',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       const product = {
         'id': 4,
         'name': 'Demo medication',
@@ -96,12 +100,25 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
+      expect(find.text('34.50 ج.م'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byType(PharmacyPhoto),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('العروض النشطة · 1'), findsOneWidget);
       expect(
         tester.widget<PharmacyPhoto>(find.byType(PharmacyPhoto)).url,
         photo,
       );
-      await tester.tap(find.text('Demo pharmacy'));
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.byType(PharmacyPhoto),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.text('المنتجات المدرجة'), findsOneWidget);
       expect(
@@ -110,6 +127,7 @@ void main() {
       );
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('ابحث عن صيدلية'));
       await tester.tap(find.text('ابحث عن صيدلية'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Station');
@@ -139,6 +157,19 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('طلب #12 · Demo pharmacy'), findsOneWidget);
+      expect(find.text('إلغاء الطلب'), findsNothing);
+      await tester.tap(find.text('تواصل مع الدعم'));
+      await tester.pumpAndSettle();
+      expect(find.text('المساعدة والدعم'), findsOneWidget);
+      expect(find.text('طلب #12'), findsOneWidget);
+      expect(orders, hasLength(1));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'الرئيسية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('طلب #12 · جاهز للاستلام'));
+      await tester.pumpAndSettle();
+      expect(find.text('تتبّع طلب #12'), findsOneWidget);
     },
   );
 }

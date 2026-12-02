@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'catalog_item.dart';
 import 'demo_catalog.dart';
+import 'support.dart';
 import 'offer_comparison.dart';
 
 class ProductScreen extends StatefulWidget {
@@ -615,6 +616,8 @@ class TrackingScreen extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        OrderSupportButton(orderId: number),
       ],
     ),
   );

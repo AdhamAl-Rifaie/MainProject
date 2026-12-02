@@ -1,5 +1,11 @@
 # Project status
 
+## 2026-12-02 · Mobile home and customer order support
+
+Refreshed the Arabic RTL Home from the supplied screen reference. Home includes a cart shortcut, dedicated search, available catalog categories, the active order banner, prescription and order shortcuts, a priced listing rail when nearby offers are available, and a vertical list of nearby pharmacies. Order lists and tracking link to support with the order number. The support destination is supplied through `SUPPORT_EMAIL`.
+
+**Verified** with 22 Flutter tests, targeted Dart analysis, a Flutter web build, and a phone-size Chrome visual check. Laravel's customer routes allow order submission and tracking. Full Flutter analysis reports the pre-existing braces lint in the prescription screen.
+
 ## 2026-12-02 · Owner-led branch management
 
 Owners now register branches for their own account, edit branch identity, submit license evidence, and appoint or remove branch managers and staff. An owner can assign an existing account by email or send a role-specific invitation. The selected role is stored on that branch membership. Managers and staff can manage listings and accept or reject pickup orders in their assigned branches. Platform administrators review licenses and participation status. Developer support keeps its dedicated routes.

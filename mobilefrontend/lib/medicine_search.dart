@@ -13,23 +13,19 @@ class MedicineSearchScreen extends StatefulWidget {
     required this.api,
     required this.includeImported,
     required this.onProduct,
+    this.initialProductType,
   });
 
   final AuthApi? api;
   final bool includeImported;
   final ValueChanged<CatalogItem> onProduct;
+  final String? initialProductType;
 
   @override
   State<MedicineSearchScreen> createState() => _MedicineSearchScreenState();
 }
 
 class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
-  static const _categories = [
-    ('أدوية', 'medicine'),
-    ('فيتامينات', 'supplement'),
-    ('عناية', 'cosmetic'),
-    ('أطفال', 'children'),
-  ];
   final _search = TextEditingController();
   final _results = <CatalogItem>[];
   final _drugEyeResults = <CatalogItem>[];
@@ -49,6 +45,7 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
   @override
   void initState() {
     super.initState();
+    _category = widget.initialProductType;
     if (widget.api != null) _loadPage();
   }
 
@@ -234,7 +231,7 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: TextField(
                   controller: _search,
-                  autofocus: true,
+                  autofocus: widget.initialProductType == null,
                   maxLength: 100,
                   onChanged: (_) {
                     _category = null;
@@ -255,7 +252,7 @@ class _MedicineSearchScreenState extends State<MedicineSearchScreen> {
                       Wrap(
                         spacing: 8,
                         children: [
-                          for (final (label, type) in _categories)
+                          for (final (label, type) in catalogCategories)
                             if (widget.api == null || type != 'children')
                               ChoiceChip(
                                 label: Text(label),

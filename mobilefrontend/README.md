@@ -6,11 +6,13 @@ The sign-in form can request a password reset link. Open **حسابي → أما
 
 The app uses Arabic (Egypt), a right-to-left layout, and the blue palette from the supplied Ajzakhana design reference. Tap **تصفح النسخة التجريبية** to preview the screens without an account. The phone preview uses the code `123456` locally. Sample pharmacy offers, prescriptions, checkout, and tracking stay in demo mode.
 
-Connected Home shows the closest eligible pharmacies with active published offers and a row of published catalog products. Tap the search button to open the dedicated medicine search screen. Pharmacy photos appear on Home, in the directory, on the pharmacy's product page, and in comparisons. Distances are measured from a fixed point in central El Mahalla.
+Home shows a location header, cart, dedicated medicine search, category shortcuts, and links to nearby pharmacies and orders. For a connected customer, it can show the latest active pickup order from the first page of saved orders. The featured rail displays actual listing prices from a nearby pharmacy when available and featured catalog entries otherwise. Distances are measured from a fixed point in central El Mahalla.
+
+Customers use **تواصل مع الدعم** from the order list or tracking screen for help with an order. Provide the official support address through `--dart-define=SUPPORT_EMAIL=...` when building the app. The action opens an email draft with the order number and offers a copy option. Without an address, the screen shows that the support inbox is unavailable and lets the customer copy the order number.
 
 The offline demo keeps its sample pharmacy and comparison flow. The four local backend demo pharmacies each have a different illustrative stock photo. Run `php artisan migrate` and `php artisan db:seed --class=LocalPharmacyPhotosSeeder` from `backend` to add the photos to an existing local demo database.
 
-In a connected local build, sign in as a customer and tap **إرسال روشتة للصيدلية** to select a pharmacy and attach a JPEG or PNG up to 2 MiB. Use **الطلبات → طلبات الروشتة** to see the pharmacy's written review. Profile previews need `--dart-define=ENABLE_PRESCRIPTION_REQUESTS=true`.
+In a connected local build, sign in as a customer and tap **ارفع الروشتة** to select a pharmacy and attach a JPEG or PNG up to 2 MiB. Use **طلباتي → طلبات الروشتة** to see the pharmacy's written review. Profile previews need `--dart-define=ENABLE_PRESCRIPTION_REQUESTS=true`.
 
 Every product detail has a **قارن الأسعار** button. Published products use Laravel pharmacy listings. The debug preview can show labeled sample offers for imported results.
 

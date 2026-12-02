@@ -14,6 +14,7 @@ import 'pickup_orders.dart';
 import 'prescription_requests.dart';
 import 'public_pharmacy.dart';
 import 'shop_demo.dart';
+import 'support.dart';
 
 class ShopScreen extends StatefulWidget {
   const ShopScreen({
@@ -77,6 +78,52 @@ class _ShopScreenState extends State<ShopScreen> {
 
   void _openPharmacy(DemoPharmacy pharmacy) =>
       _open(PharmacyPreviewScreen(pharmacy: pharmacy, onProduct: _openProduct));
+
+  void _search([String? productType]) => _open(
+    MedicineSearchScreen(
+      api: widget.api,
+      includeImported: widget.includeImportedSearch,
+      onProduct: _openProduct,
+      initialProductType: productType,
+    ),
+  );
+
+  void _openDirectory() {
+    final api = widget.api;
+    if (api != null) {
+      _open(PharmacyDirectoryScreen(api: api, onProduct: _openProduct));
+      return;
+    }
+    final pharmacies = DemoPharmacy.values.toList()
+      ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+    _open(
+      Scaffold(
+        appBar: AppBar(title: const Text('صيدليات قريبة')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final pharmacy in pharmacies)
+              ListTile(
+                title: Text(pharmacy.label),
+                subtitle: Text(pharmacy.locationLabel, style: bodyMuted),
+                onTap: () => _openPharmacy(pharmacy),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _trackHomeOrder(int orderId) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) {
+        if ((widget.api, widget.token) case (final api?, final token?)) {
+          return PickupTrackingScreen(api: api, token: token, orderId: orderId);
+        }
+        return TrackingScreen(number: orderId);
+      },
+    ),
+  );
 
   void _prescriptions() =>
       _open(PrescriptionRequestsScreen(api: widget.api!, token: widget.token!));
@@ -232,6 +279,9 @@ class _ShopScreenState extends State<ShopScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    appBar: _tab == 2
+        ? AppBar(leading: BackButton(onPressed: () => setState(() => _tab = 0)))
+        : null,
     body: SafeArea(
       bottom: false,
       child: switch (_tab) {
@@ -241,63 +291,66 @@ class _ShopScreenState extends State<ShopScreen> {
         _ => _home(),
       },
     ),
-    bottomNavigationBar: SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: border),
-        ),
-        child: NavigationBar(
-          height: 64,
-          backgroundColor: Colors.white,
-          indicatorColor: pale,
-          selectedIndex: _tab,
-          onDestinationSelected: (index) => setState(() => _tab = index),
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: blue),
-              label: 'الرئيسية',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              label: 'الطلبات',
-            ),
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible: _quantity > 0,
-                label: Text('$_quantity'),
-                child: const Icon(Icons.shopping_cart_outlined),
+    bottomNavigationBar: _tab == 2
+        ? null
+        : SafeArea(
+            top: false,
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
               ),
-              label: 'السلة',
+              child: NavigationBar(
+                height: 64,
+                backgroundColor: Colors.white,
+                indicatorColor: pale,
+                selectedIndex: _tab == 1 ? 2 : _tab,
+                onDestinationSelected: (index) {
+                  if (index == 1) {
+                    _search();
+                  } else {
+                    setState(() => _tab = index == 2 ? 1 : index);
+                  }
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home, color: blue),
+                    label: 'الرئيسية',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.search_rounded),
+                    label: 'البحث',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    label: 'طلباتي',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline_rounded),
+                    label: 'حسابي',
+                  ),
+                ],
+              ),
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              label: 'حسابي',
-            ),
-          ],
-        ),
-      ),
-    ),
+          ),
   );
 
   Widget _home() => MarketplaceHome(
     api: widget.api,
-    onPrescription: _canSendPrescription ? _choosePrescriptionPharmacy : null,
-    onSearch: () => _open(
-      MedicineSearchScreen(
-        api: widget.api,
-        includeImported: widget.includeImportedSearch,
-        onProduct: _openProduct,
-      ),
-    ),
-    onDirectory: () => _open(
-      PharmacyDirectoryScreen(api: widget.api!, onProduct: _openProduct),
-    ),
+    token: widget.token,
+    demoOrderId: _orders.lastOrNull,
+    cartQuantity: _quantity,
+    onPrescription: _demo
+        ? () => _open(const PrescriptionPreview())
+        : _canSendPrescription
+        ? _choosePrescriptionPharmacy
+        : null,
+    onSearch: _search,
+    onDirectory: _openDirectory,
     onPharmacy: (pharmacy) => _open(
       PharmacyProductsScreen(
         api: widget.api!,
@@ -305,29 +358,11 @@ class _ShopScreenState extends State<ShopScreen> {
         onProduct: _openProduct,
       ),
     ),
+    onDemoPharmacy: _openPharmacy,
     onProduct: _openProduct,
-    demoContent: _demo
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PharmacyPreview(
-                onPharmacy: _openPharmacy,
-                onProduct: _openProduct,
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () => _open(const PrescriptionPreview()),
-                icon: const Icon(Icons.upload_file),
-                label: const Text('ارفع الروشتة'),
-              ),
-              if (_orders.isNotEmpty)
-                TextButton(
-                  onPressed: () => _open(TrackingScreen(number: _orders.last)),
-                  child: const Text('تتبّع طلبك التجريبي'),
-                ),
-            ],
-          )
-        : null,
+    onCart: _goToCart,
+    onOrders: () => setState(() => _tab = 1),
+    onTrack: _trackHomeOrder,
   );
   Widget _cartView() {
     if (!_pickupCart.isEmpty) {
@@ -375,11 +410,22 @@ class _ShopScreenState extends State<ShopScreen> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Panel(
               padding: EdgeInsets.zero,
-              child: ListTile(
-                title: Text('طلب تجريبي رقم $number'),
-                subtitle: const Text('تم استلام الطلب'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(TrackingScreen(number: number)),
+              child: Column(
+                children: [
+                  ListTile(
+                    title: Text('طلب تجريبي رقم $number'),
+                    subtitle: const Text('تم استلام الطلب'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _open(TrackingScreen(number: number)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: OrderSupportButton(orderId: number),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -443,13 +489,9 @@ class _ShopScreenState extends State<ShopScreen> {
       Panel(
         padding: EdgeInsets.zero,
         child: ListTile(
-          title: const Text('المساعدة'),
+          title: const Text('المساعدة والدعم'),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => _message(
-            _demo
-                ? 'هذه نسخة تجربة للواجهات.'
-                : 'يمكنك تصفح المنتجات المنشورة في الكتالوج.',
-          ),
+          onTap: () => _open(const SupportScreen()),
         ),
       ),
       const SizedBox(height: 8),

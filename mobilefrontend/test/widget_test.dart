@@ -12,6 +12,39 @@ import 'package:mobilefrontend/shop.dart';
 import 'package:mobilefrontend/shop_demo.dart';
 
 void main() {
+  testWidgets('Home category opens the matching server catalog filter', (
+    tester,
+  ) async {
+    final catalogFilters = <String?>[];
+    final api = AuthApi(
+      MockClient((request) async {
+        if (request.url.path.endsWith('/catalog/products')) {
+          catalogFilters.add(request.url.queryParameters['product_type']);
+        }
+        return http.Response('{"data":[],"links":{"next":null}}', 200);
+      }),
+      baseUrl: 'https://example.test/api/v1',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShopScreen(userName: 'Guest', api: api, onExit: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'فيتامينات'));
+    await tester.pumpAndSettle();
+    expect(catalogFilters, [null, 'supplement']);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'فيتامينات'))
+          .selected,
+      isTrue,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('أهلًا بيك'), findsOneWidget);
+  });
+
   testWidgets('Catalog and Drug Eye send the final query after 500 ms', (
     tester,
   ) async {
@@ -365,7 +398,7 @@ void main() {
       expect(find.text('البحث'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.text('محتاج إيه النهاردة؟'), findsOneWidget);
+      expect(find.text('أهلًا بيك'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Home item'),
@@ -435,7 +468,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '123456');
     await tester.tap(find.text('تأكيد الكود'));
     await tester.pumpAndSettle();
-    expect(find.text('محتاج إيه النهاردة؟'), findsOneWidget);
+    expect(find.text('أهلًا بيك'), findsOneWidget);
     expect(find.text('نسخة تجريبية'), findsOneWidget);
   });
 
@@ -447,7 +480,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('تصفح النسخة التجريبية'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'السلة'));
+    await tester.tap(find.byTooltip('عرض السلة'));
     await tester.pumpAndSettle();
     expect(find.text('السلة فاضية'), findsOneWidget);
     await tester.tap(find.text('ابدأ التسوق'));
@@ -487,6 +520,8 @@ void main() {
 
     final closest = find.text('صيدلية مسار');
     final cheapest = find.text('صيدلية المنارة');
+    await tester.tap(find.text('ابحث عن صيدلية'));
+    await tester.pumpAndSettle();
     await tester.tap(closest);
     await tester.pumpAndSettle();
     expect(find.text('المنتجات المدرجة للتجربة'), findsOneWidget);
