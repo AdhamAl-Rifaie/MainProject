@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pharmacies\Actions;
 
+use App\Domain\Pharmacies\Models\TeamActivity;
 use App\Models\Pharmacy;
 use App\Models\User;
 use Illuminate\Support\Arr;
@@ -14,16 +15,23 @@ class PharmacyLifecycle
 
     public function create(User $actor, array $details): Pharmacy
     {
-        $permissions = Gate::forUser($actor);
-        abort_unless($permissions->any(['manage-pharmacies', 'onboard-pharmacies']), 403);
+        Gate::forUser($actor)->authorize('manage-pharmacies');
 
-        $pharmacy = new Pharmacy(Arr::only($details, ['name', 'address', 'email', 'phone']));
-        if ($permissions->allows('onboard-pharmacies')) {
-            $pharmacy->forceFill(Arr::only($details, Pharmacy::IDENTITY_FIELDS));
-        }
-        $pharmacy->save();
+        return Pharmacy::create(Arr::only($details, ['name', 'address', 'email', 'phone']));
+    }
 
-        return $pharmacy;
+    public function registerOwned(User $actor, array $details): Pharmacy
+    {
+        return DB::transaction(function () use ($actor, $details) {
+            $owner = User::lockForUpdate()->findOrFail($actor->id);
+            Gate::forUser($owner)->authorize('register-owned-pharmacy');
+            $pharmacy = new Pharmacy(Arr::only($details, ['email', 'phone']));
+            $pharmacy->forceFill(Arr::only($details, Pharmacy::IDENTITY_FIELDS) + ['requires_license' => true])->save();
+            $pharmacy->users()->attach($owner->id, ['role' => User::ROLE_OWNER]);
+            TeamActivity::record($pharmacy, $owner, $owner, 'assigned', User::ROLE_OWNER);
+
+            return $pharmacy;
+        });
     }
 
     public function archive(User $actor, Pharmacy $pharmacy): void
@@ -41,6 +49,9 @@ class PharmacyLifecycle
             $current = Pharmacy::lockForUpdate()->findOrFail($pharmacy->id);
             abort_if($status === Pharmacy::PENDING && $current->status === Pharmacy::ACTIVE, 409, 'Suspend the pharmacy before requesting reconfirmation.');
             if ($current->status !== $status) {
+                if ($status === Pharmacy::PENDING) {
+                    $current->license()->delete();
+                }
                 $current->forceFill(['status' => $status] + Pharmacy::APPROVAL_RESET)->save();
                 $current->decisions()->create([
                     'actor_id' => $actor->id,
@@ -61,6 +72,8 @@ class PharmacyLifecycle
 
             abort_if($current->status === Pharmacy::SUSPENDED, 409, 'The developer must reopen the pharmacy for confirmation.');
             if ($current->status === Pharmacy::PENDING) {
+                abort_if($current->requires_license && $current->platform_verified_at === null, 409,
+                    'تنتظر هذه الصيدلية اعتماد المنصة أولًا.');
                 $current->forceFill([
                     'status' => Pharmacy::ACTIVE,
                     'confirmed_by' => $owner->id,

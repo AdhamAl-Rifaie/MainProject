@@ -39,4 +39,10 @@ return [
         'local_certificate_sha256' => env('DRUG_EYE_LOCAL_CERTIFICATE_SHA256'),
     ],
 
+    'twilio_verify' => [
+        'service' => env('TWILIO_VERIFY_SERVICE'),
+        'key' => env('TWILIO_VERIFY_API_KEY'),
+        'secret' => env('TWILIO_VERIFY_API_SECRET'),
+    ],
+
 ];

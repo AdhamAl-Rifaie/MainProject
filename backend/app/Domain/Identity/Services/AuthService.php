@@ -37,6 +37,11 @@ class AuthService
         return DB::transaction(fn () => $this->issueToken($this->authenticate($credentials, lock: true)));
     }
 
+    public function loginByPhone(array $credentials): array
+    {
+        return DB::transaction(fn () => $this->issueToken($this->authenticate($credentials, lock: true, byPhone: true)));
+    }
+
     /** @param array{email: string, password: string} $credentials */
     public function authenticateDashboard(array $credentials): User
     {
@@ -76,9 +81,10 @@ class AuthService
     }
 
     /** @param array{email: string, password: string} $credentials */
-    private function authenticate(array $credentials, bool $lock = false): User
+    private function authenticate(array $credentials, bool $lock = false, bool $byPhone = false): User
     {
-        $user = User::where('email', $credentials['email'])->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        $user = User::where($byPhone ? 'verified_phone' : 'email', $credentials[$byPhone ? 'phone' : 'email'])
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password) || $user->suspended_at !== null) {
             throw $this->invalidCredentials();

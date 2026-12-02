@@ -3,6 +3,7 @@
 namespace App\Domain\Listings\Services;
 
 use App\Domain\Pharmacies\Services\PharmacyAccess;
+use App\Models\Pharmacy;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,8 +11,6 @@ use Illuminate\Database\Eloquent\Collection;
 
 class ProductService
 {
-    private const ROLES = [User::ROLE_OWNER, User::ROLE_STAFF];
-
     public function __construct(private PharmacyAccess $access) {}
 
     /**
@@ -19,7 +18,7 @@ class ProductService
      */
     public function store(array $data, User $user, ?string $selectedId = null): Product
     {
-        return $this->access->resolve($user, $selectedId, self::ROLES)->products()->create($data);
+        return $this->access->resolve($user, $selectedId, Pharmacy::MEMBERSHIP_ROLES)->products()->create($data);
     }
 
     /**
@@ -72,7 +71,7 @@ class ProductService
      */
     private function productsFor(User $user, ?string $selectedId): Builder
     {
-        $pharmacy = $this->access->resolve($user, $selectedId, self::ROLES);
+        $pharmacy = $this->access->resolve($user, $selectedId, Pharmacy::MEMBERSHIP_ROLES);
 
         return Product::query()->where('pharmacy_id', $pharmacy->getKey());
     }

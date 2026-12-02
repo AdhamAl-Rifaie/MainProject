@@ -1,0 +1,20 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('pharmacy_staff_invitations', function (Blueprint $table) {
+            $table->enum('role', ['pharmacy_staff', 'admin'])->default('pharmacy_staff');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('pharmacy_staff_invitations', fn (Blueprint $table) => $table->dropColumn('role'));
+    }
+};

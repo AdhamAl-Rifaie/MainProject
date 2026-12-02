@@ -8,11 +8,21 @@ class WelcomeScreen extends StatelessWidget {
     super.key,
     required this.onDemo,
     required this.onSignIn,
+    this.onRegister,
     this.onBrowse,
+    this.showPhoneDemo = false,
   });
   final VoidCallback onDemo;
   final VoidCallback onSignIn;
+  final VoidCallback? onRegister;
   final VoidCallback? onBrowse;
+  final bool showPhoneDemo;
+
+  Future<void> _previewPhone(BuildContext context) async {
+    final completed = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const PhonePreview()));
+    if (completed == true && context.mounted) onDemo();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -46,13 +56,8 @@ class WelcomeScreen extends StatelessWidget {
       ),
     ),
     bottomNavigationBar: PageAction(
-      label: 'إنشاء حساب جديد',
-      onPressed: () async {
-        final completed = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: (_) => const PhonePreview()));
-        if (completed == true && context.mounted) onDemo();
-      },
+      label: onRegister == null ? 'تصفح النسخة التجريبية' : 'إنشاء حساب جديد',
+      onPressed: onRegister ?? onDemo,
       secondary: Column(
         children: [
           if (onBrowse != null)
@@ -61,10 +66,16 @@ class WelcomeScreen extends StatelessWidget {
             onPressed: onSignIn,
             child: const Text('عندك حساب بالفعل؟ تسجيل الدخول'),
           ),
-          TextButton(
-            onPressed: onDemo,
-            child: const Text('تصفح النسخة التجريبية'),
-          ),
+          if (onRegister != null)
+            TextButton(
+              onPressed: onDemo,
+              child: const Text('تصفح النسخة التجريبية'),
+            ),
+          if (showPhoneDemo)
+            TextButton(
+              onPressed: () => _previewPhone(context),
+              child: const Text('تجربة تأكيد الهاتف'),
+            ),
         ],
       ),
     ),

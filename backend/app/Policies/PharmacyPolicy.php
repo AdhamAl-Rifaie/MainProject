@@ -12,19 +12,29 @@ class PharmacyPolicy
         return $actor->isDeveloper() && $actor->suspended_at === null;
     }
 
-    public function onboard(User $actor): bool
+    public function review(User $actor): bool
     {
         return $actor->role === User::ROLE_ADMIN && $actor->suspended_at === null;
     }
 
     public function maintain(User $actor, Pharmacy $pharmacy): bool
     {
-        return $this->onboard($actor) || (
-            ! $actor->isDeveloper()
+        return ! $actor->isDeveloper()
             && $actor->suspended_at === null
             && $pharmacy->status !== Pharmacy::SUSPENDED
-            && $pharmacy->users()->whereKey($actor->id)->wherePivotIn('role', Pharmacy::MEMBERSHIP_ROLES)->exists()
-        );
+            && $pharmacy->users()->whereKey($actor->id)->wherePivotIn('role', Pharmacy::MEMBERSHIP_ROLES)->exists();
+    }
+
+    public function register(User $actor): bool
+    {
+        return ! $actor->isDeveloper()
+            && $actor->suspended_at === null
+            && ($actor->role === User::ROLE_OWNER || $actor->pharmacies()->wherePivot('role', User::ROLE_OWNER)->exists());
+    }
+
+    public function editIdentity(User $actor, Pharmacy $pharmacy): bool
+    {
+        return $pharmacy->status !== Pharmacy::SUSPENDED && $this->confirm($actor, $pharmacy);
     }
 
     public function confirm(User $actor, Pharmacy $pharmacy): bool

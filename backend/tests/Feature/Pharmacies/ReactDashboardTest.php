@@ -78,4 +78,56 @@ class ReactDashboardTest extends TestCase
             ->assertOk()->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.next_statuses.0', 'preparing');
         $this->patchJson($endpoint, ['status' => 'accepted'], $orderHeaders)->assertOk()->assertJsonCount(2, 'data.history');
     }
+
+    public function test_hired_managers_and_staff_can_moderate_orders_only_within_their_branch(): void
+    {
+        $this->seed(LocalMarketplaceDemoSeeder::class);
+        $order = Order::where('status', Order::PENDING)->firstOrFail();
+        $branch = Pharmacy::findOrFail($order->pharmacy_id);
+        $owner = $branch->users()->wherePivot('role', User::ROLE_OWNER)->firstOrFail();
+        $manager = User::factory()->create();
+        $staff = User::factory()->create();
+        $reviewer = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $unowned = Pharmacy::whereKeyNot($branch->id)->firstOrFail();
+        $branchHeaders = ['X-Pharmacy-ID' => (string) $branch->id];
+        $outsideHeaders = ['X-Pharmacy-ID' => (string) $unowned->id];
+        $queue = '/api/v1/pharmacy/orders';
+        $rejectable = $order->replicate();
+        $rejectable->checkout_key = 'branch-staff-rejection';
+        $rejectable->save();
+        $outsideOrder = $order->replicate();
+        $outsideOrder->checkout_key = 'other-branch-order';
+        $outsideOrder->pharmacy_id = $unowned->id;
+        $outsideOrder->save();
+
+        $this->actingAs($reviewer, 'sanctum');
+        $this->getJson('/api/v1/admin/pharmacies')->assertOk();
+        $this->putJson('/api/v1/pharmacy/team/manager', ['email' => $manager->email], $branchHeaders)->assertForbidden();
+        $this->patchJson("/api/v1/pharmacy/branches/{$branch->id}/profile", ['address' => 'Outside'], $branchHeaders)->assertForbidden();
+        $this->patchJson("$queue/{$order->id}/status", ['status' => 'accepted'], $branchHeaders)->assertForbidden();
+
+        $this->actingAs($owner, 'sanctum');
+        $this->putJson('/api/v1/pharmacy/team/manager', ['email' => $manager->email], $branchHeaders)->assertNoContent();
+        $this->putJson('/api/v1/pharmacy/team/staff', ['email' => $staff->email], $branchHeaders)->assertNoContent();
+        $this->assertSame(User::ROLE_CUSTOMER, $manager->fresh()->role);
+
+        $this->actingAs($manager, 'sanctum');
+        $this->getJson('/api/v1/admin/pharmacies')->assertForbidden();
+        $this->getJson('/api/v1/pharmacy/listings', $branchHeaders)->assertOk();
+        $this->getJson('/api/v1/pharmacy/listings', $outsideHeaders)->assertForbidden();
+        $this->putJson('/api/v1/pharmacy/team/manager', ['email' => $staff->email], $branchHeaders)->assertForbidden();
+        $this->patchJson("/api/v1/pharmacy/branches/{$branch->id}/profile", ['address' => 'Denied'], $branchHeaders)->assertForbidden();
+        $this->patchJson("$queue/{$outsideOrder->id}/status", ['status' => 'accepted'], $branchHeaders)->assertNotFound();
+        $this->patchJson("$queue/{$order->id}/status", ['status' => 'accepted'], $branchHeaders)
+            ->assertOk()->assertJsonPath('data.status', 'accepted');
+
+        $this->actingAs($staff, 'sanctum');
+        $this->getJson('/api/v1/pharmacy/listings', $branchHeaders)->assertOk();
+        $this->patchJson("$queue/{$rejectable->id}/status", ['status' => 'rejected'], $branchHeaders)
+            ->assertOk()->assertJsonPath('data.status', 'rejected');
+        $this->getJson($queue, $outsideHeaders)->assertForbidden();
+
+        $this->actingAs($owner, 'sanctum')->deleteJson("/api/v1/pharmacy/team/manager/{$manager->id}", [], $branchHeaders)->assertNoContent();
+        $this->actingAs($manager, 'sanctum')->getJson($queue, $branchHeaders)->assertForbidden();
+    }
 }

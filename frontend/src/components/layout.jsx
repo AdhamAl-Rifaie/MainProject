@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Cross, LogOut, Menu, Store, X } from 'lucide-react'
-import { roles } from '../model'
+import { membershipRoles, roles } from '../model'
 import { Select } from './ui'
 
 export function Brand() {
@@ -12,6 +12,8 @@ export function Brand() {
 export function Layout({ user, sections, section, selectSection, branches, branch, selectBranch, signOut, children }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const firstLetter = user.name?.trim()?.[0] || 'أ'
+  const label = branch?.pivot?.role && !['platform', 'customer-orders'].includes(section.key)
+    ? membershipRoles[branch.pivot.role] : roles[user.role]
   return <div className="workspace">
     {menuOpen && <button className="drawer-backdrop" onClick={() => setMenuOpen(false)} aria-label="إغلاق القائمة" />}
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
@@ -41,7 +43,7 @@ export function Layout({ user, sections, section, selectSection, branches, branc
             </Select>
           </div>}
           <div className="header-user"><span className="avatar">{firstLetter}</span>
-            <div className="header-user-text"><span>{user.name}</span><small>{roles[user.role] || user.role}</small></div>
+            <div className="header-user-text"><span>{user.name}</span><small>{label || user.role}</small></div>
           </div>
         </div>
       </header>

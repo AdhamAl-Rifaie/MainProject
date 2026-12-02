@@ -10,12 +10,6 @@ use App\Models\User;
 
 class PharmacyListingAccess
 {
-    private const ROLES = [
-        User::ROLE_OWNER,
-        User::ROLE_STAFF,
-        User::ROLE_ADMIN,
-    ];
-
     public function __construct(
         private PharmacyAccess $access,
         private PharmacyEligibility $eligibility,
@@ -26,7 +20,7 @@ class PharmacyListingAccess
         $pharmacy = $this->access->resolve(
             $user,
             $selectedPharmacyId,
-            self::ROLES,
+            Pharmacy::MEMBERSHIP_ROLES,
             activeOnly: true,
         );
 

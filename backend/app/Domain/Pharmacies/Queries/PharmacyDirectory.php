@@ -13,7 +13,7 @@ class PharmacyDirectory
 {
     public function all(User $actor, ?string $status = null): LengthAwarePaginator
     {
-        abort_unless(Gate::forUser($actor)->any(['manage-pharmacies', 'onboard-pharmacies']), 403);
+        abort_unless(Gate::forUser($actor)->any(['manage-pharmacies', 'review-pharmacies']), 403);
 
         return Pharmacy::when($status, fn ($query) => $query->where('status', $status))->latest('id')->paginate(20);
     }
@@ -27,7 +27,7 @@ class PharmacyDirectory
 
     public function staff(User $actor, Pharmacy $pharmacy): LengthAwarePaginator
     {
-        abort_unless(Gate::forUser($actor)->any(['manage-pharmacies', 'onboard-pharmacies']), 403);
+        Gate::forUser($actor)->authorize('manage-pharmacies');
 
         return $this->members($pharmacy);
     }

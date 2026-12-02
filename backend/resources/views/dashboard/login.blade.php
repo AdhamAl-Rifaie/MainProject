@@ -10,5 +10,6 @@
             <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
             <button>Sign in</button>
         </form>
+        <p><a href="{{ route('password.request') }}">Forgot your password?</a></p>
     </section>
 @endsection

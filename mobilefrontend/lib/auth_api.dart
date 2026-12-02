@@ -39,6 +39,43 @@ class AuthApi {
   Future<Map<String, dynamic>> currentUser(String token) =>
       _request('GET', 'user', token: token);
 
+  Future<void> requestPasswordReset(String email) async {
+    await _request('POST', 'forgot-password', data: {'email': email});
+  }
+
+  Future<void> sendEmailVerification(String token) async {
+    await _request('POST', 'email/verification-notification', token: token);
+  }
+
+  Future<Map<String, dynamic>> signInWithPhone(String phone, String password) =>
+      _request(
+        'POST',
+        'phone/login',
+        data: {'phone': phone, 'password': password},
+      );
+
+  Future<void> sendPhoneVerification(
+    String token,
+    String phone,
+    String password,
+  ) async {
+    await _request(
+      'POST',
+      'phone/verification',
+      token: token,
+      data: {'phone': phone, 'password': password},
+    );
+  }
+
+  Future<void> verifyPhone(String token, String code) async {
+    await _request(
+      'POST',
+      'phone/verification/check',
+      token: token,
+      data: {'code': code},
+    );
+  }
+
   Future<Map<String, dynamic>> catalogPage(
     int page, {
     String query = '',
@@ -233,6 +270,7 @@ class AuthApi {
       );
     }
 
+    if (response.statusCode == 204) return const {};
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 }

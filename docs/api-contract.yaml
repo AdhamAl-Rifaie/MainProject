@@ -81,6 +81,125 @@ paths:
         '200': {$ref: '#/components/responses/IssuedToken'}
         '422': {description: Invalid credentials or disabled account}
         '429': {$ref: '#/components/responses/Throttle'}
+  /forgot-password:
+    post:
+      security: []
+      summary: Request a password reset link for an enabled email account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityEmail'}
+      responses:
+        '204': {description: Request accepted with the same response for unknown and known emails}
+        '422': {description: Invalid email}
+        '429': {description: Recovery request limit reached}
+  /email/verification-notification:
+    post:
+      summary: Send the authenticated user a signed email verification link
+      responses:
+        '204': {description: Request accepted}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '429': {description: Verification request limit reached}
+  /reset-password/{token}:
+    servers: [{url: /}]
+    get:
+      security: []
+      summary: Open the email password reset form
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string}}
+        - {name: email, in: query, required: true, schema: {type: string, format: email}}
+      responses:
+        '200': {description: HTML password reset form with CSRF protection}
+  /reset-password:
+    servers: [{url: /}]
+    post:
+      security: []
+      summary: Reset the account password and revoke its existing credentials
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [_token, token, email, password, password_confirmation]
+              properties:
+                _token: {type: string, description: Browser form CSRF token}
+                token: {type: string, description: Password reset token}
+                email: {type: string, format: email}
+                password: {type: string, format: password, minLength: 8, maxLength: 72}
+                password_confirmation: {type: string, format: password}
+      responses:
+        '200': {description: HTML confirmation}
+        '302': {description: Return to the form with validation errors}
+        '419': {description: Missing or invalid CSRF protection}
+  /verify-email/{id}/{hash}:
+    servers: [{url: /}]
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - {name: hash, in: path, required: true, schema: {type: string}}
+      - {name: expires, in: query, required: true, schema: {type: integer}}
+      - {name: signature, in: query, required: true, schema: {type: string}}
+    get:
+      security: []
+      summary: Open the signed email confirmation page
+      responses:
+        '200': {description: HTML email confirmation form}
+        '403': {description: Invalid or expired signed link}
+    post:
+      security: []
+      summary: Confirm the email from the signed link using the CSRF-protected form
+      responses:
+        '200': {description: HTML confirmation}
+        '403': {description: Invalid or expired signed link}
+        '419': {description: Missing or invalid CSRF protection}
+  /phone/login:
+    post:
+      security: []
+      summary: Sign in using a verified Egyptian mobile number and the account password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityPhoneCredentials'}
+      responses:
+        '200': {description: Caller account and a Sanctum bearer token}
+        '422': {description: Invalid credentials}
+        '429': {description: Phone login limit reached}
+        '503': {description: Phone sign-in is disabled}
+  /phone/verification:
+    post:
+      summary: Send an SMS verification code after confirming the current password and verified email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityPhoneCredentials'}
+      responses:
+        '204': {description: Verification requested}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '422': {description: Invalid account credentials or unavailable number}
+        '429': {description: Verification request limit reached}
+        '503': {description: SMS provider unavailable}
+  /phone/verification/check:
+    post:
+      summary: Link a phone number using the current account's pending SMS challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, pattern: '^[0-9]{4,10}$'}
+      responses:
+        '204': {description: Phone verified}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '409': {description: Challenge changed before confirmation}
+        '422': {description: Invalid code or expired challenge}
+        '429': {description: Verification check limit reached}
+        '503': {description: SMS provider unavailable}
   /user:
     get:
       summary: Return the current user and record customer activity
@@ -569,8 +688,10 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {description: Invalid status filter}
+  /pharmacy/branches:
     post:
-      summary: Create a pending pharmacy as a platform admin
+      summary: Register a pending branch for the signed-in owner
+      description: The server assigns the caller as owner and requires platform license review before confirmation.
       requestBody:
         required: true
         content:
@@ -593,12 +714,12 @@ paths:
         '200': {$ref: '#/components/responses/PharmacyProfileResult'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Pharmacy unavailable}
-  /admin/pharmacies/{pharmacy}/profile:
+  /pharmacy/branches/{pharmacy}/profile:
     parameters:
       - $ref: '#/components/parameters/Pharmacy'
     patch:
-      summary: Edit pharmacy identity and contact data as a platform admin
-      description: Material identity changes clear platform approval and owner confirmation.
+      summary: Edit identity and contact data for an owned branch
+      description: Material identity changes clear platform approval and owner confirmation and require fresh license evidence.
       requestBody:
         required: true
         content:
@@ -613,7 +734,7 @@ paths:
       - $ref: '#/components/parameters/Pharmacy'
     post:
       summary: Approve a pharmacy as a platform admin while retaining the owner-confirmation requirement
-      requestBody: &pharmacyDecisionInput
+      requestBody:
         required: true
         content:
           application/json:
@@ -622,19 +743,28 @@ paths:
               required: [reason]
               properties:
                 reason: {type: string, maxLength: 1000, description: Private decision reason or evidence reference}
+                license_id: {type: integer, minimum: 1, description: Current pending evidence ID required for pharmacies using license review}
       responses: &pharmacyDecisionResponses
         '200': {$ref: '#/components/responses/PharmacyProfileResult'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Pharmacy unavailable}
-        '409': {description: Lifecycle transition unavailable}
-        '422': {description: Missing or invalid reason}
+        '409': {description: Lifecycle transition unavailable or current evidence required}
+        '422': {description: Invalid decision reason or evidence ID}
   /admin/pharmacies/{pharmacy}/suspend:
     parameters:
       - $ref: '#/components/parameters/Pharmacy'
     post:
       summary: Suspend an active or approved pharmacy as a platform admin
-      requestBody: *pharmacyDecisionInput
+      requestBody: &pharmacyDecisionInput
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 1000, description: Private decision reason}
       responses: *pharmacyDecisionResponses
   /admin/pharmacies/{pharmacy}/reopen:
     parameters:
@@ -643,58 +773,65 @@ paths:
       summary: Return a suspended pharmacy to pending review as a platform admin
       requestBody: *pharmacyDecisionInput
       responses: *pharmacyDecisionResponses
-  /admin/pharmacies/{pharmacy}/staff:
+  /pharmacy/license:
     parameters:
-      - $ref: '#/components/parameters/Pharmacy'
+      - $ref: '#/components/parameters/PharmacyContext'
     get:
-      summary: List pharmacy memberships as a platform admin
+      summary: Get the current license summary for an owned pharmacy
       responses:
-        '200': {description: Paginated member accounts and their roles}
+        '200': {description: 'Current license ID, optional reference, status, review note and timestamps. Data is null when no document exists.'}
         '403': {$ref: '#/components/responses/Forbidden'}
     post:
-      summary: Assign an existing enabled account or update its pharmacy role as a platform admin
+      summary: Submit license evidence for the selected pharmacy as its owner
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
-              required: [user_id, role]
+              required: [document]
               properties:
-                user_id: {type: integer}
-                role: {enum: [owner, pharmacy_staff, admin]}
+                document: {type: string, format: binary, description: 'PDF, JPEG or PNG up to 2 MiB'}
+                reference: {type: string, maxLength: 120}
       responses:
-        '200': {description: Object containing user_id and role}
+        '200': {description: Current license summary for an identical retry}
+        '201': {description: New pending license summary}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {description: Invalid account or role}
-  /admin/pharmacies/{pharmacy}/staff/{user}:
-    parameters:
-      - $ref: '#/components/parameters/Pharmacy'
-      - $ref: '#/components/parameters/User'
-    delete:
-      summary: Revoke a local pharmacy membership as a platform admin
-      responses:
-        '204': {description: Membership removed}
-        '403': {$ref: '#/components/responses/Forbidden'}
-  /admin/pharmacies/{pharmacy}/operations:
+        '409': {description: Evidence cannot be replaced while approved or suspended}
+        '422': {description: Invalid document or pharmacy selection}
+        '429': {description: Upload rate limit reached}
+  /admin/pharmacies/{pharmacy}/license:
     parameters:
       - $ref: '#/components/parameters/Pharmacy'
     get:
-      summary: Read private operating settings as a platform admin
+      summary: Get the current license summary as a platform admin
       responses:
-        '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
+        '200': {description: Current license summary or null}
         '403': {$ref: '#/components/responses/Forbidden'}
-    patch:
-      summary: Update operating settings as a platform admin
-      requestBody: &pharmacyOperationsInput
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/PharmacyOperationsInput'}
+  /admin/pharmacies/{pharmacy}/license/{licenseId}/document:
+    parameters: &pharmacyLicensePath
+      - $ref: '#/components/parameters/Pharmacy'
+      - {name: licenseId, in: path, required: true, schema: {type: integer, minimum: 1}}
+    get:
+      summary: Download the private license evidence for manual review
       responses:
-        '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
+        '200':
+          description: Private attachment with no-store cache policy
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '422': {description: Invalid settings or overlapping schedule}
+        '404': {description: Document no longer available for this pharmacy}
+  /admin/pharmacies/{pharmacy}/license/{licenseId}/reject:
+    parameters: *pharmacyLicensePath
+    post:
+      summary: Request a replacement document with a note visible to the owner
+      requestBody: *pharmacyDecisionInput
+      responses:
+        '200': {description: Updated license summary}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Evidence has changed or already been reviewed}
   /pharmacy/profile:
     parameters:
       - $ref: '#/components/parameters/PharmacyContext'
@@ -731,7 +868,11 @@ paths:
         '422': {$ref: '#/components/responses/PharmacySelection'}
     patch:
       summary: Update operating settings for an assigned pending or active pharmacy
-      requestBody: *pharmacyOperationsInput
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PharmacyOperationsInput'}
       responses:
         '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -826,7 +967,8 @@ paths:
       parameters:
         - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
       responses:
-        '200': {description: Paginated summaries with id, pharmacy_name, review, reviewed_at, and created_at}
+        '200':
+          description: Paginated summaries with id, pharmacy_name, review, reviewed_at, and created_at
         '403': {description: Pharmacy access denied}
   /pharmacy/prescription-requests/{id}/image:
     parameters:
@@ -996,6 +1138,91 @@ paths:
       responses:
         '200': {description: 'Paginated team members with local membership roles'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /pharmacy/team/invitations:
+    post:
+      summary: Send a single-use branch manager or staff invitation from an assigned owner
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/IdentityEmail'
+                - type: object
+                  properties:
+                    role: {enum: [pharmacy_staff, admin], default: pharmacy_staff, description: Branch membership role}
+      responses:
+        '204': {description: Branch invitation emailed with a 48-hour expiry}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Invalid pharmacy context or ineligible email}
+        '429': {description: Invite limit reached}
+  /pharmacy/team/staff:
+    put:
+      summary: Appoint an existing account as staff for the selected branch owned by the caller
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityEmail'}
+      responses:
+        '204': {description: Branch staff membership recorded}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {description: Ineligible account or invalid pharmacy selection}
+  /pharmacy/team/staff/{staffId}:
+    delete:
+      summary: Remove a staff membership from a branch owned by the signed-in account
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+        - {name: staffId, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '204': {description: Staff membership removed}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Staff membership unavailable}
+  /staff-invitations/{id}:
+    servers: [{url: /}]
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - {name: expires, in: query, required: true, schema: {type: integer}}
+      - {name: signature, in: query, required: true, schema: {type: string}}
+    get:
+      security: []
+      summary: Open the signed staff invitation form
+      responses:
+        '200': {description: HTML invitation with account setup for new users}
+        '403': {description: Invalid signature or ineligible inviter}
+        '410': {description: Superseded or already used invitation}
+    post:
+      security: []
+      summary: Accept the branch staff invitation using the CSRF-protected form
+      responses:
+        '200': {description: HTML confirmation}
+        '302': {description: Return to the form with validation errors}
+        '403': {description: Invalid signature or ineligible account}
+        '410': {description: Superseded or already used invitation}
+        '419': {description: Missing or invalid CSRF protection}
+  /pharmacy/team/activity:
+    get:
+      summary: List team changes visible to an assigned owner
+      parameters:
+        - $ref: '#/components/parameters/PharmacyContext'
+        - $ref: '#/components/parameters/CatalogPage'
+      responses:
+        '200': {description: 'Paginated team events with action, role, actor and member names, and timestamp'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /developer/pharmacies/{pharmacy}/team-activity:
+    get:
+      summary: List team changes for the selected pharmacy as a developer
+      parameters:
+        - {name: pharmacy, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/CatalogPage'
+      responses:
+        '200': {description: Paginated team events for the selected pharmacy}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Pharmacy unavailable}
   /pharmacy/team/manager:
     put:
       summary: Appoint a registered account as a local pharmacy manager
@@ -1112,6 +1339,7 @@ components:
               status: pending
               confirmed_at: null
               platform_verified_at: null
+              requires_license: true
     PharmacyOperationsResult:
       description: Settings and current request eligibility in Cairo time
       content:
@@ -1159,6 +1387,17 @@ components:
     Forbidden: {description: 'Role, membership or account status does not permit access'}
     PharmacySelection: {description: Missing or invalid pharmacy selection or invalid product fields}
   schemas:
+    IdentityEmail:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+    IdentityPhoneCredentials:
+      type: object
+      required: [phone, password]
+      properties:
+        phone: {type: string, description: Egyptian mobile number in local or E.164 format}
+        password: {type: string, format: password}
     PublicPharmacy:
       type: object
       required: [id, name, address, city, image_url]

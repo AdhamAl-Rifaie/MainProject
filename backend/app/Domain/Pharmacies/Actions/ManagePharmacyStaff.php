@@ -2,6 +2,8 @@
 
 namespace App\Domain\Pharmacies\Actions;
 
+use App\Domain\Pharmacies\Models\StaffInvitation;
+use App\Domain\Pharmacies\Models\TeamActivity;
 use App\Domain\Pharmacies\Services\PharmacyAccess;
 use App\Models\Pharmacy;
 use App\Models\User;
@@ -13,32 +15,36 @@ class ManagePharmacyStaff
 {
     public function __construct(private PharmacyAccess $access) {}
 
-    public function assign(User $actor, Pharmacy $pharmacy, int $userId, string $role): void
+    public function assign(User $actor, Pharmacy $pharmacy, int $account, string $role): void
     {
-        abort_unless(Gate::forUser($actor)->any(['manage-pharmacies', 'onboard-pharmacies']), 403);
-        DB::transaction(function () use ($pharmacy, $userId, $role) {
+        Gate::forUser($actor)->authorize('manage-pharmacies');
+
+        DB::transaction(function () use ($actor, $pharmacy, $account, $role) {
             $current = Pharmacy::lockForUpdate()->findOrFail($pharmacy->id);
-            $user = User::lockForUpdate()->findOrFail($userId);
+            $user = User::lockForUpdate()->findOrFail($account);
             abort_if($user->isDeveloper() || $user->suspended_at !== null, 422, 'Select an enabled account eligible for pharmacy assignment.');
-            $current->users()->syncWithoutDetaching([$user->id => ['role' => $role]]);
+            $this->assignRole($current, $actor, $user, $role);
+
         });
     }
 
     public function unassign(User $actor, Pharmacy $pharmacy, User $user): void
     {
-        abort_unless(Gate::forUser($actor)->any(['manage-pharmacies', 'onboard-pharmacies']), 403);
-        DB::transaction(function () use ($pharmacy, $user) {
-            Pharmacy::lockForUpdate()->findOrFail($pharmacy->id)->users()->detach($user->id);
+        Gate::forUser($actor)->authorize('manage-pharmacies');
+        DB::transaction(function () use ($actor, $pharmacy, $user) {
+            $current = Pharmacy::lockForUpdate()->findOrFail($pharmacy->id);
+            $this->removeRole($current, $actor, $user->id);
         });
     }
 
     public function changeStaffStatus(User $actor, Pharmacy $pharmacy, User $user, bool $suspended): void
     {
         Gate::forUser($actor)->authorize('manage-pharmacies');
-        DB::transaction(function () use ($pharmacy, $user, $suspended) {
+        DB::transaction(function () use ($actor, $pharmacy, $user, $suspended) {
             $current = Pharmacy::lockForUpdate()->findOrFail($pharmacy->id);
             $member = User::lockForUpdate()->findOrFail($user->id);
-            abort_unless(! $member->isDeveloper() && $current->users()->whereKey($member->id)->exists(), 404);
+            $membership = $current->users()->whereKey($member->id)->first();
+            abort_unless(! $member->isDeveloper() && $membership, 404);
 
             if ($suspended && $member->suspended_at === null) {
                 $member->forceFill([
@@ -46,9 +52,11 @@ class ManagePharmacyStaff
                     'session_version' => $member->session_version + 1,
                 ])->save();
                 $member->tokens()->delete();
+                TeamActivity::record($current, $actor, $member, 'suspended', $membership->pivot->role);
             }
             if (! $suspended && $member->suspended_at !== null) {
                 $member->forceFill(['suspended_at' => null])->save();
+                TeamActivity::record($current, $actor, $member, 'enabled', $membership->pivot->role);
             }
         });
     }
@@ -57,37 +65,93 @@ class ManagePharmacyStaff
     {
         Gate::forUser($actor)->authorize('manage-pharmacies');
         abort_if($member->isDeveloper(), 404);
-        User::whereKey($member->id)->whereNotNull('suspended_at')->update(['suspended_at' => null]);
+        DB::transaction(function () use ($actor, $member) {
+            $updated = User::whereKey($member->id)->whereNotNull('suspended_at')->update(['suspended_at' => null]);
+            if ($updated === 1) {
+                TeamActivity::record(null, $actor, $member, 'enabled');
+            }
+        });
     }
 
-    public function appointManager(User $owner, ?string $pharmacyId, string $email): void
+    public function appointMember(User $owner, ?string $pharmacyId, string $email, string $role): void
     {
-        DB::transaction(function () use ($owner, $pharmacyId, $email): void {
+        abort_unless(in_array($role, Pharmacy::OPERATOR_ROLES, true), 422);
+        DB::transaction(function () use ($owner, $pharmacyId, $email, $role): void {
             $pharmacy = $this->lockOwnedPharmacy($owner, $pharmacyId);
+            abort_if($pharmacy->status === Pharmacy::SUSPENDED, 403);
             $manager = User::where('email', $email)->whereNull('suspended_at')
                 ->where('role', '!=', User::ROLE_DEVELOPER)->lockForUpdate()->first();
             if (! $manager || $pharmacy->users()->whereKey($manager->id)->wherePivot('role', User::ROLE_OWNER)->exists()) {
                 throw ValidationException::withMessages(['email' => 'Select an eligible active account.']);
             }
-            $pharmacy->users()->syncWithoutDetaching([$manager->id => ['role' => User::ROLE_ADMIN]]);
+            $this->assignRole($pharmacy, $owner, $manager, $role);
         }, 3);
     }
 
     public function removeManager(User $owner, ?string $pharmacyId, int $managerId): void
     {
-        DB::transaction(function () use ($owner, $pharmacyId, $managerId): void {
+        $this->removeTeamMember($owner, $pharmacyId, $managerId, User::ROLE_ADMIN);
+    }
+
+    public function removeStaff(User $owner, ?string $pharmacyId, int $staffId): void
+    {
+        $this->removeTeamMember($owner, $pharmacyId, $staffId, User::ROLE_STAFF);
+    }
+
+    private function removeTeamMember(User $owner, ?string $pharmacyId, int $memberId, string $role): void
+    {
+        DB::transaction(function () use ($owner, $pharmacyId, $memberId, $role): void {
             $pharmacy = $this->lockOwnedPharmacy($owner, $pharmacyId);
-            $removed = $pharmacy->users()->wherePivot('role', User::ROLE_ADMIN)->detach($managerId);
-            abort_if($removed === 0, 404);
+            abort_unless($this->removeRole($pharmacy, $owner, $memberId, $role), 404);
         }, 3);
     }
 
-    private function lockOwnedPharmacy(User $owner, ?string $pharmacyId): Pharmacy
+    public function lockOwnedPharmacy(User $owner, ?string $pharmacyId): Pharmacy
     {
         $assigned = $this->access->resolve($owner, $pharmacyId, [User::ROLE_OWNER], activeOnly: false);
         $pharmacy = Pharmacy::lockForUpdate()->findOrFail($assigned->id);
-        abort_unless($pharmacy->users()->whereKey($owner->id)->wherePivot('role', User::ROLE_OWNER)->exists(), 403);
+        Gate::forUser(User::lockForUpdate()->findOrFail($owner->id))->authorize('confirm', $pharmacy);
 
         return $pharmacy;
+    }
+
+    private function assignRole(Pharmacy $pharmacy, User $actor, User $member, string $role): void
+    {
+        $existing = $pharmacy->users()->whereKey($member->id)->first();
+        if ($existing?->pivot->role === $role) {
+            return;
+        }
+
+        $pharmacy->users()->syncWithoutDetaching([$member->id => ['role' => $role]]);
+        if ($existing?->pivot->role === User::ROLE_OWNER) {
+            $this->revokeInvitations($pharmacy, $member);
+        }
+        TeamActivity::record($pharmacy, $actor, $member, 'assigned', $role);
+    }
+
+    private function removeRole(Pharmacy $pharmacy, User $actor, int $memberId, ?string $role = null): bool
+    {
+        $members = $pharmacy->users();
+        if ($role !== null) {
+            $members->wherePivot('role', $role);
+        }
+        $member = $members->find($memberId);
+        if ($member === null) {
+            return false;
+        }
+
+        $members->detach($memberId);
+        if ($member->pivot->role === User::ROLE_OWNER) {
+            $this->revokeInvitations($pharmacy, $member);
+        }
+        TeamActivity::record($pharmacy, $actor, $member, 'removed', $member->pivot->role);
+
+        return true;
+    }
+
+    private function revokeInvitations(Pharmacy $pharmacy, User $owner): void
+    {
+        StaffInvitation::where('pharmacy_id', $pharmacy->id)->where('invited_by', $owner->id)
+            ->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
     }
 }

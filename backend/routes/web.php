@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Web\AccountLinksController;
 use App\Http\Controllers\Web\CatalogImportPreviewController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DashboardSessionController;
+use App\Http\Controllers\Web\PharmacyInvitationController;
 use App\Http\Controllers\Web\PharmacyManagementController;
 use App\Http\Controllers\Web\PickupOrderDashboardController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +17,21 @@ Route::get('/catalog/import-preview', CatalogImportPreviewController::class);
 Route::post('/dashboard/session', [DashboardSessionController::class, 'store'])
     ->middleware('throttle:authentication');
 Route::delete('/dashboard/session', [DashboardSessionController::class, 'destroy']);
+
+Route::controller(AccountLinksController::class)->group(function () {
+    Route::view('/account-recovery', 'identity.account-link', ['mode' => 'forgot'])->name('password.request');
+    Route::post('/account-recovery', 'forgot')->middleware('throttle:password-recovery')->name('password.email');
+    Route::get('/reset-password/{token}', 'resetForm')->name('password.reset');
+    Route::post('/reset-password', 'reset')->middleware('throttle:password-recovery')->name('password.update');
+    Route::middleware(['signed', 'throttle:10,1'])->whereNumber('id')->group(function () {
+        Route::get('/verify-email/{id}/{hash}', 'verifyForm')->name('verification.verify');
+        Route::post('/verify-email/{id}/{hash}', 'verify');
+    });
+});
+Route::controller(PharmacyInvitationController::class)->middleware(['signed', 'throttle:10,1'])->group(function () {
+    Route::get('/staff-invitations/{id}', 'show')->whereNumber('id')->name('pharmacy.invitation');
+    Route::post('/staff-invitations/{id}', 'accept')->whereNumber('id');
+});
 
 Route::middleware('guest')->group(function () {
     Route::view('/login', 'dashboard.login')->name('login');

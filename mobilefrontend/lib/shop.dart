@@ -20,6 +20,7 @@ class ShopScreen extends StatefulWidget {
     super.key,
     required this.userName,
     required this.onExit,
+    this.onAccountSecurity,
     this.isGuest = false,
     this.api,
     this.token,
@@ -28,6 +29,7 @@ class ShopScreen extends StatefulWidget {
   });
   final String userName;
   final VoidCallback onExit;
+  final VoidCallback? onAccountSecurity;
   final AuthApi? api;
   final String? token;
   final bool isGuest;
@@ -419,6 +421,17 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
       ),
       const SizedBox(height: 8),
+      if (widget.onAccountSecurity != null) ...[
+        Panel(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            title: const Text('أمان الحساب'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: widget.onAccountSecurity,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       const Panel(
         padding: EdgeInsets.zero,
         child: ListTile(

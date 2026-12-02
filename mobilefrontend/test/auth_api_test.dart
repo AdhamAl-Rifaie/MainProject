@@ -5,6 +5,39 @@ import 'package:mobilefrontend/auth_api.dart';
 import 'package:mobilefrontend/catalog_item.dart';
 
 void main() {
+  test(
+    'Account recovery and verification handle empty success responses',
+    () async {
+      final paths = <String>[];
+      final api = AuthApi(
+        MockClient((request) async {
+          expect(request.method, 'POST');
+          paths.add(request.url.path);
+          if (request.url.path.endsWith('/forgot-password')) {
+            expect(request.body, contains('customer@example.test'));
+            expect(request.headers['authorization'], isNull);
+          } else {
+            expect(request.headers['authorization'], 'Bearer test-token');
+          }
+          return http.Response('', 204);
+        }),
+        baseUrl: 'https://example.test/api/v1',
+      );
+
+      await api.requestPasswordReset('customer@example.test');
+      await api.sendEmailVerification('test-token');
+      await api.sendPhoneVerification('test-token', '01000000000', 'password');
+      await api.verifyPhone('test-token', '000001');
+
+      expect(paths, [
+        '/api/v1/forgot-password',
+        '/api/v1/email/verification-notification',
+        '/api/v1/phone/verification',
+        '/api/v1/phone/verification/check',
+      ]);
+    },
+  );
+
   test('Reads a page of published catalog variants', () async {
     final api = AuthApi(
       MockClient((request) async {

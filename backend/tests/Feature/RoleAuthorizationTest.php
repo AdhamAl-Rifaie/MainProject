@@ -54,19 +54,20 @@ class RoleAuthorizationTest extends TestCase
         $private = $outside->products()->create(['name' => 'Other pharmacy stock', 'price' => 10, 'quantity' => 1]);
         $data = ['name' => 'Own stock', 'price' => 10, 'quantity' => 1];
 
-        $this->actingAs($staff, 'sanctum')->postJson('/api/products', $data)->assertCreated();
-        $this->getJson('/api/products')->assertOk()->assertJsonCount(1, 'products');
-        $this->getJson("/api/products/{$private->id}")->assertNotFound();
-        $this->patchJson("/api/products/{$private->id}", ['quantity' => 0])->assertNotFound();
-        $this->deleteJson("/api/products/{$private->id}")->assertNotFound();
-        $this->postJson('/api/products', $data + ['pharmacy_id' => $outside->id])->assertUnprocessable();
-        $this->getJson('/api/products', ['X-Pharmacy-ID' => (string) $second->id])->assertForbidden();
+        $firstHeaders = ['X-Pharmacy-ID' => (string) $first->id];
+        $secondHeaders = ['X-Pharmacy-ID' => (string) $second->id];
+        $this->actingAs($staff, 'sanctum')->postJson('/api/products', $data, $firstHeaders)->assertCreated();
+        $this->getJson('/api/products', $firstHeaders)->assertOk()->assertJsonCount(1, 'products');
+        $this->getJson("/api/products/{$private->id}", $firstHeaders)->assertNotFound();
+        $this->patchJson("/api/products/{$private->id}", ['quantity' => 0], $firstHeaders)->assertNotFound();
+        $this->deleteJson("/api/products/{$private->id}", [], $firstHeaders)->assertNotFound();
+        $this->postJson('/api/products', $data + ['pharmacy_id' => $outside->id], $firstHeaders)->assertUnprocessable();
+        $this->getJson('/api/products', $secondHeaders)->assertOk()->assertJsonCount(0, 'products');
         $this->getJson('/api/products', ['X-Pharmacy-ID' => (string) $outside->id])->assertForbidden();
         $this->getJson('/api/my-pharmacies')->assertOk()->assertJsonCount(2, 'data');
 
-        $second->users()->updateExistingPivot($staff, ['role' => User::ROLE_STAFF]);
         $this->getJson('/api/products')->assertUnprocessable();
-        $this->postJson('/api/products', $data, ['X-Pharmacy-ID' => (string) $second->id])->assertCreated();
+        $this->postJson('/api/products', $data, $secondHeaders)->assertCreated();
         $this->assertDatabaseHas('products', ['pharmacy_id' => $second->id, 'name' => $data['name']]);
         $this->assertDatabaseHas('products', ['id' => $private->id, 'quantity' => 1]);
     }

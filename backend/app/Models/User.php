@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     use HasApiTokens, HasFactory, Notifiable;
 
@@ -35,6 +36,10 @@ class User extends Authenticatable
         'pharmacy_id',
         'session_version',
         'last_active_at',
+        'verified_phone',
+        'pending_phone',
+        'phone_verification_sid',
+        'phone_verification_expires_at',
     ];
 
     protected function casts(): array
@@ -45,6 +50,7 @@ class User extends Authenticatable
             'suspended_at' => 'datetime',
             'last_active_at' => 'datetime',
             'session_version' => 'integer',
+            'phone_verification_expires_at' => 'datetime',
         ];
     }
 

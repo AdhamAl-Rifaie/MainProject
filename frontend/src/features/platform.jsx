@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Building2, CheckCircle2, MapPin, Plus, Settings2, Store, Trash2, UsersRound } from 'lucide-react'
+import { Building2, MapPin, Plus, Settings2, Store, Trash2, UsersRound } from 'lucide-react'
 import { api, errorMessage } from '../api'
 import { Badge, Empty, Field, Modal, Notice, Paging, ReloadButton, ResourceBody } from '../components/ui'
 import { pharmacyStatuses } from '../model'
 import { useResource } from '../use-resource'
 import { PharmacyTeam } from './team'
+import { PharmacyLicense } from './pharmacy-license'
 
 export function PlatformPharmacies({ developer }) {
   const [page, setPage] = useState(1)
@@ -15,9 +16,11 @@ export function PlatformPharmacies({ developer }) {
   const onSaved = () => { setModal(null); resource.refresh() }
 
   if (selected) return <>
-    <button className="button button-secondary mb-4" onClick={() => setSelected(null)}><Building2 size={16} /> قائمة الصيدليات</button>
-    <div className="mb-4 font-extrabold">{selected.name}</div>
-    <PharmacyTeam key={selected.id} pharmacy={selected.id} developer />
+    <button className="button button-secondary mb-4" onClick={() => { setSelected(null); resource.refresh() }}><Building2 size={16} /> قائمة الصيدليات</button>
+    {developer ? <>
+      <div className="mb-4 font-extrabold">{selected.name}</div>
+      <PharmacyTeam key={selected.id} pharmacy={selected.id} developer />
+    </> : <AdminBranch key={selected.id} id={selected.id} />}
   </>
 
   return <>
@@ -41,13 +44,7 @@ export function PlatformPharmacies({ developer }) {
               <button className="icon-button text-danger" aria-label={`أرشفة ${pharmacy.name}`}
                 onClick={() => setModal({ kind: 'remove', pharmacy })}><Trash2 size={17} /></button>
             </>}
-            {!developer && <>
-              {pharmacy.status !== 'suspended' && !pharmacy.platform_verified_at &&
-                <button className="button button-primary" onClick={() => setModal({ kind: 'review', mode: 'verify', pharmacy })}><CheckCircle2 size={16} /> اعتماد</button>}
-              <button className="button button-secondary" onClick={() => setModal({ kind: 'review', mode: pharmacy.status === 'suspended' ? 'reopen' : 'suspend', pharmacy })}>
-                {pharmacy.status === 'suspended' ? 'إعادة الفتح' : 'إيقاف'}
-              </button>
-            </>}
+            {!developer && <button className="button button-secondary" onClick={() => setSelected(pharmacy)}><Settings2 size={16} /> مراجعة الصيدلية</button>}
           </div></td>
         </tr>)}</tbody>
       </table></div> : <Empty icon={Store} title="لا توجد صيدليات مسجلة" />}
@@ -55,6 +52,33 @@ export function PlatformPharmacies({ developer }) {
     </>}</ResourceBody></section>
     {modal && <PlatformEditor action={modal} root={root} onClose={() => setModal(null)} onSaved={onSaved} />}
   </>
+}
+
+function AdminBranch({ id }) {
+  const root = `/admin/pharmacies/${id}`
+  const profile = useResource(root)
+  const [review, setReview] = useState(null)
+
+  return <ResourceBody resource={profile}>{({ data: pharmacy }) => {
+    const canVerify = pharmacy.status !== 'suspended' && !pharmacy.platform_verified_at
+    const suspendMode = pharmacy.status === 'suspended' ? 'reopen' : 'suspend'
+    const hasReviewAction = pharmacy.status === 'suspended' || pharmacy.status === 'active' || pharmacy.platform_verified_at
+    const startReview = (mode, licenseId) => setReview({ kind: 'review', mode, pharmacy, licenseId })
+    return <>
+      <div className="section-heading"><div><h1>{pharmacy.name}</h1><p>{pharmacy.address}</p></div>
+        <div className="toolbar"><Badge value={pharmacyStatuses[pharmacy.status]} /><ReloadButton onClick={profile.refresh} />
+          {hasReviewAction && <button className="button button-secondary" onClick={() => startReview(suspendMode)}>
+            {suspendMode === 'reopen' ? 'إعادة الفتح' : 'إيقاف'}
+          </button>}
+        </div>
+      </div>
+      <PharmacyLicense endpoint={`${root}/license`} canReview={canVerify}
+        allowLegacyApproval={!pharmacy.requires_license}
+        onApprove={licenseId => startReview('verify', licenseId)} />
+      {review && <PlatformEditor action={review} root="/admin/pharmacies" onClose={() => setReview(null)}
+        onSaved={() => { setReview(null); profile.refresh() }} />}
+    </>
+  }}</ResourceBody>
 }
 
 function PlatformEditor({ action, root, onSaved, onClose }) {
@@ -77,7 +101,9 @@ function PlatformEditor({ action, root, onSaved, onClose }) {
     try {
       if (action.kind === 'create') await api(root, { method: 'POST', body: { name: name.trim(), address: address.trim() } })
       if (action.kind === 'remove') await api(`${root}/${id}`, { method: 'DELETE' })
-      if (action.kind === 'review') await api(`${root}/${id}/${action.mode}`, { method: 'POST', body: { reason: reason.trim() } })
+      if (action.kind === 'review') await api(`${root}/${id}/${action.mode}`, { method: 'POST', body: {
+        reason: reason.trim(), ...(action.licenseId && { license_id: action.licenseId }),
+      } })
       if (action.kind === 'status') await api(`${root}/${id}/status`, {
         method: 'PATCH', body: { status: action.pharmacy.status === 'suspended' ? 'pending' : 'suspended' },
       })

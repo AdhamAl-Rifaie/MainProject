@@ -2,6 +2,8 @@
 
 ## Arabic Ajzakhana app
 
+The sign-in form can request a password reset link. Open **حسابي → أمان الحساب** to send an email verification link or link a verified phone when SMS is enabled. The [Identity and Access guide](../docs/domains/identity.md) describes the backend and Flutter configuration.
+
 The app uses Arabic (Egypt), a right-to-left layout, and the blue palette from the supplied Ajzakhana design reference. Tap **تصفح النسخة التجريبية** to preview the screens without an account. The phone preview uses the code `123456` locally. Sample pharmacy offers, prescriptions, checkout, and tracking stay in demo mode.
 
 Connected Home shows the closest eligible pharmacies with active published offers and a row of published catalog products. Tap the search button to open the dedicated medicine search screen. Pharmacy photos appear on Home, in the directory, on the pharmacy's product page, and in comparisons. Distances are measured from a fixed point in central El Mahalla.

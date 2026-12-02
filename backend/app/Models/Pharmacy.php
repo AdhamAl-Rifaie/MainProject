@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Domain\Listings\Models\PharmacyProduct;
+use App\Domain\Pharmacies\Models\PharmacyLicense;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Pharmacy extends Model
@@ -20,7 +22,9 @@ class Pharmacy extends Model
 
     public const SUSPENDED = 'suspended';
 
-    public const MEMBERSHIP_ROLES = [User::ROLE_OWNER, User::ROLE_STAFF, User::ROLE_ADMIN];
+    public const OPERATOR_ROLES = [User::ROLE_STAFF, User::ROLE_ADMIN];
+
+    public const MEMBERSHIP_ROLES = [User::ROLE_OWNER, ...self::OPERATOR_ROLES];
 
     public const IDENTITY_FIELDS = ['name', 'address', 'city', 'governorate', 'latitude', 'longitude'];
 
@@ -40,6 +44,7 @@ class Pharmacy extends Model
             'accepting_requests' => 'boolean',
             'delivery_enabled' => 'boolean',
             'operating_hours' => 'array',
+            'requires_license' => 'boolean',
         ];
     }
 
@@ -63,6 +68,11 @@ class Pharmacy extends Model
     public function decisions(): HasMany
     {
         return $this->hasMany(PharmacyDecision::class);
+    }
+
+    public function license(): HasOne
+    {
+        return $this->hasOne(PharmacyLicense::class);
     }
 
     public function pharmacyProducts(): HasMany

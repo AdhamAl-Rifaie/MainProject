@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountPhoneController;
+use App\Http\Controllers\Api\V1\AccountRecoveryController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeveloperDashboardController;
 use App\Http\Controllers\Api\V1\PharmacyManagementController;
@@ -53,6 +55,18 @@ $registerRoutes = function (string $productRouteName): void {
 
 Route::group([], fn () => $registerRoutes('products'));
 Route::prefix('v1')->group(fn () => $registerRoutes('api.v1.products'));
+Route::prefix('v1')->controller(AccountRecoveryController::class)->group(function () {
+    Route::post('/forgot-password', 'forgot')->middleware('throttle:password-recovery');
+    Route::post('/email/verification-notification', 'sendVerification')
+        ->middleware(['auth:sanctum', 'account.active', 'throttle:email-verification']);
+});
+Route::prefix('v1/phone')->controller(AccountPhoneController::class)->group(function () {
+    Route::post('/login', 'login')->middleware('throttle:phone-login');
+    Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
+        Route::post('/verification', 'send')->middleware('throttle:phone-verification-send');
+        Route::post('/verification/check', 'confirm')->middleware('throttle:phone-verification-check');
+    });
+});
 Route::prefix('v1')->group(base_path('routes/catalog.php'));
 Route::prefix('v1')->group(base_path('routes/pharmacies.php'));
 Route::prefix('v1/orders')->middleware(['auth:sanctum', 'account.active', 'role:customer'])

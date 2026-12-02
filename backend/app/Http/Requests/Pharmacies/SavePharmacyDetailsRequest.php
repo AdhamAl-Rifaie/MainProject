@@ -5,8 +5,17 @@ namespace App\Http\Requests\Pharmacies;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-class SaveAdminPharmacyRequest extends StorePharmacyRequest
+class SavePharmacyDetailsRequest extends StorePharmacyRequest
 {
+    public function authorize(): bool
+    {
+        $pharmacy = $this->route('pharmacy');
+
+        return $pharmacy
+            ? $this->user()->can('editIdentity', $pharmacy)
+            : $this->user()->can('register-owned-pharmacy');
+    }
+
     public function rules(): array
     {
         $rules = parent::rules();
@@ -26,6 +35,8 @@ class SaveAdminPharmacyRequest extends StorePharmacyRequest
             'confirmed_at' => ['missing'],
             'platform_verified_at' => ['missing'],
             'pharmacy_id' => ['missing'],
+            'owner_id' => ['missing'],
+            'requires_license' => ['missing'],
         ];
     }
 

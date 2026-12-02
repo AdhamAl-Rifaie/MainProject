@@ -2,19 +2,34 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Pharmacies\Actions\PharmacyLifecycle;
 use App\Domain\Pharmacies\Actions\UpdatePharmacyOperations;
 use App\Domain\Pharmacies\Actions\UpdatePharmacyProfile;
 use App\Domain\Pharmacies\Services\PharmacyAccess;
+use App\Http\Requests\Pharmacies\SavePharmacyDetailsRequest;
 use App\Http\Requests\Pharmacies\SavePharmacyOperationsRequest;
 use App\Http\Requests\Pharmacies\UpdatePharmacyContactRequest;
 use App\Http\Resources\PharmacyOperationsResource;
 use App\Http\Resources\PharmacyProfileResource;
 use App\Models\Pharmacy;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PharmacyProfileController
 {
     public function __construct(private PharmacyAccess $access) {}
+
+    public function store(SavePharmacyDetailsRequest $request, PharmacyLifecycle $lifecycle): JsonResponse
+    {
+        $pharmacy = $lifecycle->registerOwned($request->user(), $request->validated());
+
+        return PharmacyProfileResource::make($pharmacy)->response()->setStatusCode(201);
+    }
+
+    public function updateIdentity(SavePharmacyDetailsRequest $request, Pharmacy $pharmacy, UpdatePharmacyProfile $profile): PharmacyProfileResource
+    {
+        return PharmacyProfileResource::make($profile->update($request->user(), $pharmacy, $request->validated(), identity: true));
+    }
 
     public function show(Request $request): PharmacyProfileResource
     {

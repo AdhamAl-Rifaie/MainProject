@@ -423,7 +423,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('إنشاء حساب جديد'));
+    await tester.tap(find.text('تجربة تأكيد الهاتف'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '١٠٠٠٠٠٠٠٠٠');
     await tester.tap(find.text('إرسال كود التحقق'));

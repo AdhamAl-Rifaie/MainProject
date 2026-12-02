@@ -1,5 +1,29 @@
 # Project status
 
+## 2026-12-02 · Owner-led branch management
+
+Owners now register branches for their own account, edit branch identity, submit license evidence, and appoint or remove branch managers and staff. An owner can assign an existing account by email or send a role-specific invitation. The selected role is stored on that branch membership. Managers and staff can manage listings and accept or reject pickup orders in their assigned branches. Platform administrators review licenses and participation status. Developer support keeps its dedicated routes.
+
+**Verified** with 63 Laravel tests on SQLite (890 assertions) and PostgreSQL 18 (892 assertions), 19 Flutter tests, a React production build, route caching, and OpenAPI parsing and reference checks. Chrome verified owner registration, manager appointment, platform review, owner confirmation, and inventory and order access under the branch manager account. The invitation role migration is applied to local SQLite. See the [branch workflow](domains/pharmacies.md#dashboard-onboarding-and-settings).
+
+## 2026-12-02 · Stage P dashboard and license review
+
+React now supports pharmacy creation, profile and coordinate changes, owner assignment by email, and branch-level operational settings. Owners and assigned staff can update the branch phone, weekly Cairo hours, request acceptance and delivery availability. Platform admins can submit a collected license document or review the document sent by the branch owner. Eligible admins can request a replacement or approve the current version. New platform-admin onboardings require evidence review before owner confirmation. The additive migration is applied to local SQLite.
+
+**Verified** with 61 Laravel tests on SQLite (849 assertions) and PostgreSQL 18 (851 assertions), all 19 Flutter tests, and a React production build. Chrome completed admin creation and location editing, owner assignment, operating settings, private evidence upload and download, admin approval, and owner confirmation with synthetic data. Laravel Pint on the changed PHP files, route caching, and OpenAPI parsing and references passed. Real-pharmacy onboarding still requires a deployed staging environment. See the [onboarding workflow](domains/pharmacies.md#dashboard-onboarding-and-settings).
+
+## 2026-12-02 · Stage I account recovery and staff onboarding
+
+React and Flutter now offer password reset and email confirmation. The Laravel reset revokes bearer tokens and invalidates previous browser sessions. Branch owners can invite staff by email, remove staff memberships and see team activity. Developers can read that activity for a selected pharmacy. A signed invitation expires after 48 hours and grants staff access to its branch. The two additive migrations have run on local SQLite.
+
+Flutter also supports optional SMS enrollment and phone-plus-password sign-in for verified Egyptian mobile numbers. SMTP delivery, Twilio credentials and the final HTTPS reverse proxy require target environment verification. The local environment uses a log mailer and leaves SMS disabled. See the [rollout guide](domains/identity.md).
+
+**Verified** with 59 Laravel tests on SQLite (784 assertions) and PostgreSQL 18 (786 assertions), including HTTPS cookie flags, CSRF, session invalidation, invitation replay, access isolation and simulated SMS delivery. All 19 Flutter tests passed. React and Flutter web builds passed. Chrome completed recovery, email confirmation, staff onboarding and the team history flow against an isolated Laravel database and local mail transport. OpenAPI parsing and references, Laravel route and view caching, and Pint on the changed PHP files passed. Full Flutter analysis still reports the existing braces lint in the prescription screen.
+
+## 2026-12-02 · OpenAPI contract repair
+
+Fixed the prescription queue response description in the OpenAPI YAML. The full contract now parses, and all 170 local references across its 61 paths resolve. Foundation follow-up remains CI, lint cleanup, and staging deployment verification.
+
 ## 2026-11-30 · Prescription requests
 
 The signed-in customer can select an eligible pharmacy, attach a JPEG or PNG prescription photo, and track its review under Orders. The pharmacy dashboard shows requests for the selected branch. An assigned pharmacy member can view the image and record a written response once. Laravel encrypts attachments and review text and scopes access by customer or pharmacy membership.

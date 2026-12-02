@@ -6,7 +6,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.LARAVEL_PROXY_TARGET || 'http://127.0.0.1:8000'
   const proxy = Object.fromEntries(
-    ['/api', '/sanctum', '/dashboard/session'].map(path => [path, { target }]),
+    ['/api', '/sanctum', '/dashboard/session', '/reset-password', '/verify-email', '/staff-invitations']
+      .map(path => [path, { target }]),
   )
   return {
     plugins: [react(), tailwindcss()],

@@ -1,19 +1,21 @@
 import { useState } from 'react'
-import { Activity, Boxes, ClipboardList, Clock3, MapPin, PackageCheck, ReceiptText, ShieldCheck, Store, UsersRound } from 'lucide-react'
+import { Activity, Boxes, ClipboardList, Clock3, MapPin, PackageCheck, Plus, ReceiptText, ShieldCheck, Store, UsersRound } from 'lucide-react'
 import { api, errorMessage } from '../api'
 import { Badge, Empty, Notice, ResourceBody } from '../components/ui'
 import { number, pharmacyStatuses, total } from '../model'
 import { useResource } from '../use-resource'
 import { OrderTable } from './orders'
 
-export function Overview({ user, branch, sections, navigate, refreshBranches }) {
+export function Overview({ user, branch, sections, navigate, refreshBranches, onRegister }) {
   const developer = user.role === 'developer'
   const customer = user.role === 'customer' && !branch
   const manager = branch?.pivot?.role === 'owner'
   const active = branch?.status === 'active'
+  const awaitingOwner = manager && branch.status === 'pending' && !branch.confirmed_at
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState(null)
   const platform = useResource(developer ? '/developer/dashboard' : null)
+  const profile = useResource(awaitingOwner ? '/pharmacy/profile' : null, branch?.id)
   const listings = useResource(active ? '/pharmacy/listings?per_page=1' : null, branch?.id)
   const orders = useResource(active ? '/pharmacy/orders' : customer ? '/orders' : null, branch?.id)
   const photo = active ? `/api/v1/pharmacies/${branch.id}/photo` : null
@@ -33,6 +35,8 @@ export function Overview({ user, branch, sections, navigate, refreshBranches }) 
   }
 
   const orderShortcut = go(customer ? 'customer-orders' : 'orders')
+  const approval = profile.data?.data
+  const waitingForReview = approval?.requires_license && !approval.platform_verified_at
 
   return <div className="space-y-6">
     <section className="hero">
@@ -46,15 +50,18 @@ export function Overview({ user, branch, sections, navigate, refreshBranches }) 
           <Badge value={pharmacyStatuses[branch.status]} />
         </div>}
         <div className="hero-actions">
+          {onRegister && <button className="button button-hero-outline" onClick={onRegister}><Plus size={17} /> إضافة صيدليتي</button>}
           {go('inventory') && <button className="button button-white" onClick={go('inventory')}><Boxes size={17} /> إدارة الأدوية</button>}
           {orderShortcut && <button className="button button-hero-outline" onClick={orderShortcut}><ClipboardList size={17} /> عرض الطلبات</button>}
           {!branch && go('platform') && <button className="button button-white" onClick={go('platform')}><Store size={17} /> صيدليات المنصة</button>}
-          {manager && branch.status === 'pending' && !branch.confirmed_at &&
+          {awaitingOwner && approval && !waitingForReview &&
             <button className="button button-white" onClick={confirm} disabled={confirming}><ShieldCheck size={17} /> {confirming ? 'جارٍ التأكيد…' : 'تأكيد الصيدلية'}</button>}
+          {manager && waitingForReview && <button className="button button-white" onClick={go('settings')}>مستند الترخيص</button>}
         </div>
       </div>
     </section>
     {error && <Notice message={error} />}
+    {profile.error && <Notice message={errorMessage(profile.error)} onRetry={profile.refresh} />}
     {developer && <ResourceBody resource={platform}>{data => <div className="metrics">
       <Metric icon={UsersRound} label="إجمالي الحسابات" value={data.total_users} />
       <Metric icon={Store} label="الصيدليات" value={data.total_pharmacies} />
@@ -80,7 +87,11 @@ export function Overview({ user, branch, sections, navigate, refreshBranches }) 
     </section>}
     {!active && branch && <section className="surface">
       <Empty icon={ShieldCheck} title="عمليات الصيدلية بانتظار التفعيل"
-        text="تظهر إدارة الأدوية والطلبات عند تفعيل الصيدلية." />
+        text={waitingForReview ? 'تنتظر الصيدلية مراجعة المنصة قبل تأكيد المالك.' : 'تظهر إدارة الأدوية والطلبات عند تفعيل الصيدلية.'} />
+      {branch.status === 'pending' && <div className="pb-4 text-center"><button className="button button-secondary" onClick={() => {
+        profile.refresh()
+        refreshBranches()
+      }}>تحديث حالة الصيدلية</button></div>}
     </section>}
     {!branch && !developer && !customer && user.role !== 'admin' && <section className="surface">
       <Empty icon={Store} title="لا توجد صيدلية معيّنة لهذا الحساب" />

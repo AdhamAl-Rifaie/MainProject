@@ -10,20 +10,21 @@ use Illuminate\Support\Facades\Gate;
 
 class UpdatePharmacyProfile
 {
-    public function update(User $actor, Pharmacy $pharmacy, array $changes): Pharmacy
+    public function update(User $actor, Pharmacy $pharmacy, array $changes, bool $identity = false): Pharmacy
     {
-        return DB::transaction(function () use ($actor, $pharmacy, $changes) {
+        return DB::transaction(function () use ($actor, $pharmacy, $changes, $identity) {
             $current = Pharmacy::lockForUpdate()->findOrFail($pharmacy->id);
             $permissions = Gate::forUser(User::lockForUpdate()->findOrFail($actor->id));
-            $permissions->authorize('maintain', $current);
-            $editable = $permissions->allows('onboard-pharmacies')
+            $permissions->authorize($identity ? 'editIdentity' : 'maintain', $current);
+            $editable = $identity
                 ? ['phone', 'email', ...Pharmacy::IDENTITY_FIELDS]
                 : ['phone'];
 
             $current->forceFill(Arr::only($changes, $editable));
             if ($current->isDirty(Pharmacy::IDENTITY_FIELDS)) {
+                $current->license()->delete();
                 $current->forceFill(Pharmacy::APPROVAL_RESET + [
-                    'status' => $current->status === Pharmacy::SUSPENDED ? Pharmacy::SUSPENDED : Pharmacy::PENDING,
+                    'status' => Pharmacy::PENDING, 'requires_license' => true,
                 ]);
                 $current->decisions()->create(['actor_id' => $actor->id, 'event' => 'identity_changed']);
             }

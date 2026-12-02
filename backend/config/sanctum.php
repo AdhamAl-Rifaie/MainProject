@@ -21,7 +21,7 @@ return [
     'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
         '%s%s',
         'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
-        env('APP_ENV') === 'local' ? ',127.0.0.1:3000'.Sanctum::currentApplicationUrlWithPort() : Sanctum::currentApplicationUrlWithPort(),
+        env('APP_ENV') === 'local' ? ',127.0.0.1:3000,127.0.0.1:5173,localhost:5173'.Sanctum::currentApplicationUrlWithPort() : Sanctum::currentApplicationUrlWithPort(),
         // Sanctum::currentRequestHost(),
     ))),
 

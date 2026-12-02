@@ -26,7 +26,7 @@ The local database now has a seeded pickup-order demonstration with accounts for
 - **Catalog review and promotion.** Link each approved source row to a canonical variant with evidence. Confirm exact strength, dosage form, retail pack size, and manufacturer. Review barcode collisions before attaching verified identifiers. Catalog publication and legal orderability are separate approvals. [Catalog gap report](audits/catalog-stage-gap-report.md)
 - **Stage M · Imports & Matching.** Complete reviewed matching and promotion, bulk ingestion controls, and reconciliation.
 - **Stages O and N.** The local pickup lifecycle and saved tracking are implemented. Delivery and private notifications are pending.
-- **Stage H · Hardening & Pilot.** Verify deployment and CI, test backup and recovery, measure capacity, and obtain the required legal review before real transactions. Stage P dashboard screens and on-device iOS verification are also pending.
+- **Stage H · Hardening & Pilot.** Verify deployment and CI, test backup and recovery, measure capacity, and obtain the required legal review before real transactions. Real-pharmacy onboarding in staging and on-device iOS verification are also pending. The [project ledger](project-status.md) records the Stage P dashboard and local onboarding checks.
 
 ## Next milestone
 

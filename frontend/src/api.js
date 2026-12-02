@@ -14,14 +14,15 @@ function csrfToken() {
 }
 
 export async function request(path, { method = 'GET', body, pharmacy, signal, asBlob = false } = {}) {
-  const headers = { Accept: asBlob ? 'image/png, image/jpeg, application/json' : 'application/json' }
+  const multipart = body instanceof FormData
+  const headers = { Accept: asBlob ? 'application/pdf, image/png, image/jpeg, application/json' : 'application/json' }
   if (pharmacy) headers['X-Pharmacy-ID'] = String(pharmacy)
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json'
   const csrf = csrfToken()
   if (method !== 'GET' && csrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(csrf)
   const response = await fetch(path, {
     method, headers, signal, credentials: 'same-origin',
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
   })
   if (response.status === 204) return null
   if (response.ok && asBlob) return response.blob()

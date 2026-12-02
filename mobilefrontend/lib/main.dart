@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_theme.dart';
+import 'account_security.dart';
 import 'auth_api.dart';
 import 'onboarding.dart';
 import 'shop.dart';
@@ -47,12 +48,16 @@ class _AccountScreenState extends State<AccountScreen> {
       : '';
   static final _storageKey = 'pharmacy-marketplace.token.$_apiBase';
   static const _storage = FlutterSecureStorage();
+  static const _phoneEnabled = bool.fromEnvironment(
+    'ENABLE_PHONE_VERIFICATION',
+  );
 
   final _client = http.Client();
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _phone = TextEditingController();
   late final _api = AuthApi(_client, baseUrl: _apiBase);
   late final AppLifecycleListener _lifecycle;
   Timer? _heartbeat;
@@ -61,6 +66,9 @@ class _AccountScreenState extends State<AccountScreen> {
   String? _role;
   String? _error;
   bool _registering = false;
+  bool _recovering = false;
+  bool _phoneLogin = false;
+  bool _resetSent = false;
   bool _busy = true;
   bool _checking = false;
   bool _showAuth = false;
@@ -86,6 +94,7 @@ class _AccountScreenState extends State<AccountScreen> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -136,8 +145,15 @@ class _AccountScreenState extends State<AccountScreen> {
     await _run(() async {
       final email = _email.text.trim();
       final password = _password.text;
+      if (_recovering) {
+        await _api.requestPasswordReset(email);
+        if (mounted) setState(() => _resetSent = true);
+        return;
+      }
       final result = _registering
           ? await _api.register(_name.text.trim(), email, password)
+          : _phoneLogin
+          ? await _api.signInWithPhone(_phone.text.trim(), password)
           : await _api.signIn(email, password);
       final token = result['token'] as String;
       await _storage.write(key: _storageKey, value: token);
@@ -205,6 +221,8 @@ class _AccountScreenState extends State<AccountScreen> {
     if (error.sessionEnded) return 'انتهت الجلسة. سجّل الدخول مرة أخرى.';
     return switch (error.statusCode) {
       429 => 'محاولات كثيرة. جرّب مرة أخرى بعد دقيقة.',
+      422 when _recovering => 'تحقّق من عنوان البريد الإلكتروني.',
+      422 when _phoneLogin => 'رقم الهاتف أو كلمة المرور غير صحيحة.',
       422 when _registering =>
         'تعذّر إنشاء الحساب. تأكّد من البيانات أو سجّل الدخول.',
       422 => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
@@ -228,6 +246,19 @@ class _AccountScreenState extends State<AccountScreen> {
             kDebugMode ||
             const bool.fromEnvironment('ENABLE_PRESCRIPTION_REQUESTS'),
         isGuest: _browsing,
+        onAccountSecurity: _token == null || _demo || _browsing
+            ? null
+            : () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AccountSecurity(
+                      api: _api,
+                      token: _token!,
+                      enablePhone: _phoneEnabled,
+                    ),
+                  ),
+                );
+              },
         onExit: _demo || _browsing
             ? () => setState(() {
                 _demo = false;
@@ -241,12 +272,21 @@ class _AccountScreenState extends State<AccountScreen> {
 
     if (!_showAuth && _token == null) {
       return WelcomeScreen(
+        onRegister: _apiBase.isEmpty
+            ? null
+            : () => setState(() {
+                _showAuth = true;
+                _registering = true;
+                _error = null;
+              }),
+        showPhoneDemo: kDebugMode,
         onBrowse: _apiBase.isEmpty
             ? null
             : () => setState(() => _browsing = true),
         onDemo: () => setState(() => _demo = true),
         onSignIn: () => setState(() {
           _showAuth = true;
+          _registering = false;
           _error = null;
         }),
       );
@@ -263,6 +303,8 @@ class _AccountScreenState extends State<AccountScreen> {
               : () => setState(() {
                   _showAuth = false;
                   _registering = false;
+                  _recovering = false;
+                  _phoneLogin = false;
                   _password.clear();
                 }),
         ),
@@ -314,11 +356,14 @@ class _AccountScreenState extends State<AccountScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _registering ? 'إنشاء حساب بالبريد' : 'تسجيل الدخول',
+              _recovering
+                  ? 'استعادة كلمة المرور'
+                  : _registering
+                  ? 'إنشاء حساب بالبريد'
+                  : 'تسجيل الدخول',
               style: heading,
             ),
             const SizedBox(height: 8),
-            const Text('أدخل بريدك الإلكتروني وكلمة المرور.', style: bodyMuted),
             const SizedBox(height: 16),
             if (_registering)
               TextFormField(
@@ -329,48 +374,101 @@ class _AccountScreenState extends State<AccountScreen> {
                     value!.trim().isEmpty ? 'أدخل اسمك.' : null,
               ),
             if (_registering) const SizedBox(height: 10),
-            TextFormField(
-              controller: _email,
-              autofillHints: const [AutofillHints.email],
-              keyboardType: TextInputType.emailAddress,
-              textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
-              validator: (value) =>
-                  value!.trim().isEmpty ? 'أدخل بريدك الإلكتروني.' : null,
-            ),
+            if (!_phoneLogin)
+              TextFormField(
+                controller: _email,
+                autofillHints: const [AutofillHints.email],
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(
+                  labelText: 'البريد الإلكتروني',
+                ),
+                validator: (value) =>
+                    value!.trim().isEmpty ? 'أدخل بريدك الإلكتروني.' : null,
+              ),
+            if (_phoneLogin)
+              TextFormField(
+                controller: _phone,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'رقم الهاتف'),
+                validator: (value) =>
+                    value!.trim().isEmpty ? 'أدخل رقم الهاتف.' : null,
+              ),
             const SizedBox(height: 10),
-            TextFormField(
-              controller: _password,
-              autofillHints: [
-                _registering
-                    ? AutofillHints.newPassword
-                    : AutofillHints.password,
-              ],
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة المرور'),
-              validator: (value) {
-                if (value!.isEmpty) return 'أدخل كلمة المرور.';
-                if (_registering && value.length < 8) {
-                  return 'استخدم ٨ أحرف على الأقل.';
-                }
-                return null;
-              },
-            ),
+            if (!_recovering)
+              TextFormField(
+                controller: _password,
+                autofillHints: [
+                  _registering
+                      ? AutofillHints.newPassword
+                      : AutofillHints.password,
+                ],
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور'),
+                validator: (value) {
+                  if (value!.isEmpty) return 'أدخل كلمة المرور.';
+                  if (_registering && value.length < 8) {
+                    return 'استخدم ٨ أحرف على الأقل.';
+                  }
+                  return null;
+                },
+              ),
+            if (_recovering && _resetSent)
+              const Text(
+                'إذا كان بريدك مرتبطًا بحساب نشط، فسيصلك رابط الاستعادة.',
+              ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _busy ? null : _submit,
-              child: Text(_registering ? 'إنشاء الحساب' : 'دخول'),
+              child: Text(
+                _recovering
+                    ? 'إرسال رابط الاستعادة'
+                    : _registering
+                    ? 'إنشاء الحساب'
+                    : 'دخول',
+              ),
             ),
+            if (!_registering && !_recovering && !_phoneLogin)
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                        _recovering = true;
+                        _resetSent = false;
+                        _error = null;
+                      }),
+                child: const Text('نسيت كلمة المرور؟'),
+              ),
+            if (_phoneEnabled && !_registering && !_recovering)
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                        _phoneLogin = !_phoneLogin;
+                        _error = null;
+                      }),
+                child: Text(
+                  _phoneLogin
+                      ? 'تسجيل الدخول بالبريد'
+                      : 'تسجيل الدخول برقم الهاتف',
+                ),
+              ),
             TextButton(
               onPressed: _busy
                   ? null
                   : () => setState(() {
-                      _registering = !_registering;
+                      _registering = !_registering && !_recovering;
+                      _recovering = false;
+                      _phoneLogin = false;
                       _error = null;
                       _password.clear();
                     }),
               child: Text(
-                _registering ? 'العودة لتسجيل الدخول' : 'إنشاء حساب بالبريد',
+                _registering || _recovering
+                    ? 'العودة لتسجيل الدخول'
+                    : 'إنشاء حساب بالبريد',
               ),
             ),
           ],
