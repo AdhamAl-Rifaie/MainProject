@@ -17,12 +17,7 @@ class PharmacyListingAccess
 
     public function resolveEligible(User $user, ?string $selectedPharmacyId): Pharmacy
     {
-        $pharmacy = $this->access->resolve(
-            $user,
-            $selectedPharmacyId,
-            Pharmacy::MEMBERSHIP_ROLES,
-            activeOnly: true,
-        );
+        $pharmacy = $this->access->resolveForOperations($user, $selectedPharmacyId);
 
         abort_if(
             ! $this->eligibility->isPubliclyDiscoverable($pharmacy),
@@ -31,6 +26,13 @@ class PharmacyListingAccess
         );
 
         return $pharmacy;
+    }
+
+    public function resolveForRead(User $user, ?string $selectedPharmacyId): Pharmacy
+    {
+        return $user->isDeveloper()
+            ? $this->access->resolveForOperations($user, $selectedPharmacyId, activeOnly: false)
+            : $this->resolveEligible($user, $selectedPharmacyId);
     }
 
     public function listing(Pharmacy $pharmacy, int|string $listingId): PharmacyProduct

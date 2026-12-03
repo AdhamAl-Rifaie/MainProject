@@ -44,6 +44,7 @@ class PrescriptionRequestController
 
         return response(base64_decode($prescription->image), 200, [
             'Content-Type' => $prescription->image_mime,
+            'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -64,7 +65,9 @@ class PrescriptionRequestController
 
     private function forPharmacy(Request $request, PharmacyAccess $access): Builder
     {
-        $pharmacy = $access->resolve($request->user(), $request->header('X-Pharmacy-ID'), Pharmacy::MEMBERSHIP_ROLES);
+        $pharmacy = $access->resolveForOperations(
+            $request->user(), $request->header('X-Pharmacy-ID'), eligibleRoles: Pharmacy::MANAGEMENT_ROLES,
+        );
 
         return PrescriptionRequest::query()->where('pharmacy_id', $pharmacy->id);
     }

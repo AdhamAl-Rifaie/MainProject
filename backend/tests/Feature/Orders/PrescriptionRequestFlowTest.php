@@ -19,6 +19,7 @@ class PrescriptionRequestFlowTest extends TestCase
         $this->seed(LocalMarketplaceDemoSeeder::class);
         $customer = User::where('email', 'customer@email.com')->firstOrFail();
         $staff = User::where('email', 'staff@email.com')->firstOrFail();
+        $owner = User::where('email', 'owner@email.com')->firstOrFail();
         $pharmacy = $staff->pharmacies()->firstOrFail();
         $otherPharmacy = $staff->pharmacies()->whereKeyNot($pharmacy->id)->firstOrFail();
         $photo = UploadedFile::fake()->image('synthetic.png', 32, 32);
@@ -38,6 +39,11 @@ class PrescriptionRequestFlowTest extends TestCase
         $this->getJson("$queue/$id/image", $headers)->assertForbidden();
 
         $this->actingAs($staff, 'sanctum');
+        $this->getJson($queue, $headers)->assertForbidden();
+        $this->getJson("$queue/$id/image", $headers)->assertForbidden();
+        $this->patchJson("$queue/$id/review", ['review' => 'Staff review'], $headers)->assertForbidden();
+
+        $this->actingAs($owner, 'sanctum');
         $this->getJson("$queue/$id/image", ['X-Pharmacy-ID' => $otherPharmacy->id])->assertNotFound();
         $this->patchJson("$queue/$id/review", ['review' => 'Wrong pharmacy'], ['X-Pharmacy-ID' => $otherPharmacy->id])->assertNotFound();
         $this->getJson($queue, $headers)->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonMissingPath('data.0.image');

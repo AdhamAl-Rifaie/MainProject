@@ -11,13 +11,14 @@ export function Overview({ user, branch, sections, navigate, refreshBranches, on
   const customer = user.role === 'customer' && !branch
   const manager = branch?.pivot?.role === 'owner'
   const active = branch?.status === 'active'
+  const hasBranchRecords = active || (developer && Boolean(branch))
   const awaitingOwner = manager && branch.status === 'pending' && !branch.confirmed_at
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState(null)
-  const platform = useResource(developer ? '/developer/dashboard' : null)
+  const platform = useResource(developer && !branch ? '/developer/dashboard' : null)
   const profile = useResource(awaitingOwner ? '/pharmacy/profile' : null, branch?.id)
-  const listings = useResource(active ? '/pharmacy/listings?per_page=1' : null, branch?.id)
-  const orders = useResource(active ? '/pharmacy/orders' : customer ? '/orders' : null, branch?.id)
+  const listings = useResource(hasBranchRecords ? '/pharmacy/listings?per_page=1' : null, branch?.id)
+  const orders = useResource(hasBranchRecords ? '/pharmacy/orders' : customer ? '/orders' : null, branch?.id)
   const photo = active ? `/api/v1/pharmacies/${branch.id}/photo` : null
   const go = key => sections.some(section => section.key === key) ? () => navigate(key) : undefined
 
@@ -62,7 +63,7 @@ export function Overview({ user, branch, sections, navigate, refreshBranches, on
     </section>
     {error && <Notice message={error} />}
     {profile.error && <Notice message={errorMessage(profile.error)} onRetry={profile.refresh} />}
-    {developer && <ResourceBody resource={platform}>{data => <div className="metrics">
+    {developer && !branch && <ResourceBody resource={platform}>{data => <div className="metrics">
       <Metric icon={UsersRound} label="إجمالي الحسابات" value={data.total_users} />
       <Metric icon={Store} label="الصيدليات" value={data.total_pharmacies} />
       <Metric icon={Activity} label="عملاء متصلون" value={data.online_customers} tone="success" />
@@ -70,14 +71,14 @@ export function Overview({ user, branch, sections, navigate, refreshBranches, on
       <Metric icon={UsersRound} label="إجمالي العملاء" value={data.total_customers} />
       <Metric icon={Activity} label="عملاء نشطون" value={data.active_customers} tone="blue" />
     </div>}</ResourceBody>}
-    {active && <div className="metrics">
+    {hasBranchRecords && <div className="metrics">
       <Metric icon={ClipboardList} label="إجمالي الطلبات" value={orders.data ? total(orders.data) : null} />
       <Metric icon={Clock3} label="بانتظار التأكيد" value={orders.data?.summary?.pending} tone="warning" />
-      <Metric icon={PackageCheck} label="جاهزة للاستلام" value={orders.data?.summary?.ready} tone="success" />
+      <Metric icon={PackageCheck} label="طلبات جاهزة" value={orders.data?.summary?.ready} tone="success" />
       <Metric icon={Boxes} label="أدوية مدرجة" value={listings.data ? total(listings.data) : null} />
     </div>}
-    {active && listings.error && <Notice message="تعذّر تحميل عدد الأدوية المدرجة." onRetry={listings.refresh} />}
-    {(active || customer) && <section className="surface">
+    {hasBranchRecords && listings.error && <Notice message="تعذّر تحميل عدد الأدوية المدرجة." onRetry={listings.refresh} />}
+    {(hasBranchRecords || customer) && <section className="surface">
       <div className="section-bar"><div className="flex items-center gap-3">
         <span className="icon-box size-10"><ReceiptText size={19} /></span><h2 className="font-extrabold">آخر الطلبات</h2>
       </div>{orderShortcut && <button className="button button-plain" onClick={orderShortcut}>عرض كل الطلبات</button>}</div>
@@ -85,7 +86,7 @@ export function Overview({ user, branch, sections, navigate, refreshBranches, on
         ? <OrderTable orders={data.data.slice(0, 5)} />
         : <Empty icon={ClipboardList} title="لا توجد طلبات بعد" />}</ResourceBody>
     </section>}
-    {!active && branch && <section className="surface">
+    {!active && branch && !developer && <section className="surface">
       <Empty icon={ShieldCheck} title="عمليات الصيدلية بانتظار التفعيل"
         text={waitingForReview ? 'تنتظر الصيدلية مراجعة المنصة قبل تأكيد المالك.' : 'تظهر إدارة الأدوية والطلبات عند تفعيل الصيدلية.'} />
       {branch.status === 'pending' && <div className="pb-4 text-center"><button className="button button-secondary" onClick={() => {

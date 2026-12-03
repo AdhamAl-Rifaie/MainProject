@@ -1,7 +1,7 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { Fragment, StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Building2, ClipboardList, LayoutDashboard, LockKeyhole, Pill, ReceiptText, Settings2, UsersRound } from 'lucide-react'
-import { api, endSession, errorMessage, request, signIn } from './api'
+import { api, endSession, errorMessage, loadPharmacyPages, request, signIn } from './api'
 import { Brand, Layout } from './components/layout'
 import { Field, Loading, Notice } from './components/ui'
 import { Inventory } from './features/inventory'
@@ -52,7 +52,7 @@ function App() {
 
   if (session.loading) return <Loading />
   return session.user
-    ? <Dashboard user={session.user} signOut={signOut} logoutError={logoutError}
+    ? <Dashboard key={session.user.id} user={session.user} signOut={signOut} logoutError={logoutError}
       onRefresh={async () => { const { user } = await api('/user'); setSession({ user }) }} />
     : <Login onSignedIn={user => setSession({ user })} initialError={session.error} />
 }
@@ -111,61 +111,97 @@ function Login({ onSignedIn, initialError }) {
 }
 
 function Dashboard({ user, signOut, logoutError, onRefresh }) {
-  const [branchId, setBranchId] = useState(null)
-  const [requested, setRequested] = useState(() => location.hash.slice(1))
+  const [hash, setHash] = useState(() => location.hash.slice(1))
   const [registeringBranch, setRegisteringBranch] = useState(false)
+  const [scope, branchId, branchSection] = hash.split('/')
+  const branchRoute = scope === 'pharmacies'
   const developer = user.role === 'developer'
-  const assigned = useResource(developer ? null : '/my-pharmacies')
-  const branches = assigned.data?.data ?? []
-  const branch = branches.find(item => item.id === branchId)
-    ?? branches.find(item => item.status === 'active') ?? branches[0]
+  const directory = useResource(developer ? '/developer/pharmacies' : '/my-pharmacies', undefined, loadPharmacyPages)
+  const branches = directory.data ?? []
+  const branch = branchRoute
+    ? branches.find(item => String(item.id) === branchId)
+    : developer ? undefined : branches.find(item => item.status === 'active') ?? branches[0]
+  const unavailableBranch = branchRoute && !branch && !directory.busy && !directory.error
   const canRegisterBranch = user.role === 'owner' || branches.some(item => item.pivot?.role === 'owner')
+  const canManageBranch = developer || ['owner', 'admin'].includes(branch?.pivot?.role)
 
   useEffect(() => {
-    function onHashChange() { setRequested(location.hash.slice(1)) }
+    function onHashChange() { setHash(location.hash.slice(1)) }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  const sections = [
+  const workspaceSections = [
     navigation.overview,
-    ...(branch?.status === 'active' ? [navigation.inventory, navigation.orders] : []),
-    ...(branch?.pivot?.role === 'owner' ? [navigation.team] : []),
-    ...(branch?.pivot?.role ? [navigation.settings] : []),
+    ...(branch && (developer || branch.status === 'active') ? [navigation.inventory, navigation.orders] : []),
+    ...(branch && (developer || branch.pivot?.role === 'owner') ? [navigation.team] : []),
+    ...(branch && canManageBranch ? [navigation.settings] : []),
+  ]
+  const accountSections = [
     ...(developer || user.role === 'admin' ? [navigation.platform] : []),
     ...(user.role === 'customer' ? [navigation['customer-orders']] : []),
   ]
-  const section = sections.find(item => item.key === requested) ?? navigation.overview
+  const sections = [...workspaceSections, ...accountSections]
+  const requestedSection = branchRoute ? branchSection : scope || (developer ? 'platform' : 'overview')
+  const section = (branchRoute ? workspaceSections : sections)
+    .find(item => item.key === requestedSection) ?? navigation.overview
+  const accountPage = accountSections.includes(section)
+  const workspace = accountPage ? undefined : branch
+  const activeWorkspace = workspace?.status === 'active'
+  const workspaceHash = workspace ? branchHash(workspace.id, section.key) : null
 
-  function navigate(key) {
-    setRequested(key)
-    location.hash = key
+  useEffect(() => {
+    if (!workspaceHash || hash === workspaceHash || location.hash.slice(1) !== hash) return
+    history.replaceState(null, '', `#${workspaceHash}`)
+    setHash(workspaceHash)
+  }, [hash, workspaceHash])
+
+  function sectionHash(key) {
+    return branch && workspaceSections.some(item => item.key === key) ? branchHash(branch.id, key) : key
   }
+
+  function navigateTo(target) {
+    location.hash = target
+    setHash(target)
+  }
+
+  function navigate(key) { navigateTo(sectionHash(key)) }
 
   const pages = {
-    overview: <Overview key={branch?.id} user={user} branch={branch} sections={sections} navigate={navigate}
-      refreshBranches={assigned.refresh} onRegister={canRegisterBranch ? () => setRegisteringBranch(true) : undefined} />,
-    inventory: <Inventory key={branch?.id} pharmacy={branch?.id} />,
-    orders: <Orders key={branch?.id} pharmacy={branch?.id} />,
-    team: <PharmacyTeam key={branch?.id} pharmacy={branch?.id} />,
-    settings: <PharmacySettings key={branch?.id} pharmacy={branch?.id} owner={branch?.pivot?.role === 'owner'}
-      onIdentitySaved={assigned.refresh} />,
-    platform: <PlatformPharmacies developer={developer} />,
+    overview: <Overview user={user} branch={workspace} sections={sections} navigate={navigate}
+      refreshBranches={directory.refresh} onRegister={canRegisterBranch ? () => setRegisteringBranch(true) : undefined} />,
+    inventory: <Inventory pharmacy={workspace?.id} readOnly={developer && (workspace?.status !== 'active' || !workspace?.platform_verified_at)} />,
+    orders: <Orders pharmacy={workspace?.id} readOnly={!activeWorkspace}
+      showPrescriptions={activeWorkspace && canManageBranch} />,
+    team: <PharmacyTeam pharmacy={workspace?.id} developer={developer} />,
+    settings: <PharmacySettings pharmacy={workspace?.id} owner={workspace?.pivot?.role === 'owner'} developer={developer}
+      onIdentitySaved={directory.refresh} />,
+    platform: <PlatformPharmacies developer={developer} branchHash={branchHash} onChanged={directory.refresh} />,
     'customer-orders': <Orders customer />,
   }
-  return <Layout user={user} sections={sections} section={section} selectSection={navigate}
-    branches={branches} branch={branch} selectBranch={setBranchId} signOut={signOut}>
+  return <Layout user={user} workspaceSections={workspaceSections} accountSections={accountSections}
+    section={section} sectionHash={sectionHash} branches={branches} branch={workspace}
+    selectBranch={id => navigateTo(branchHash(id, workspace?.id ? section.key : 'overview'))} signOut={signOut}>
     {logoutError && <Notice message={logoutError} />}
-    {!user.email_verified_at && section.key === 'overview' && <EmailVerification onRefresh={onRefresh} />}
-    {assigned.error && <Notice message={errorMessage(assigned.error)} onRetry={assigned.refresh} />}
-    {assigned.busy ? <Loading /> : pages[section.key]}
+    {!user.email_verified_at && section.key === 'overview' && !unavailableBranch && <EmailVerification onRefresh={onRefresh} />}
+    {directory.error && <Notice message={errorMessage(directory.error)} onRetry={directory.refresh} />}
+    {directory.busy && !accountPage && <Loading />}
+    {unavailableBranch && <>
+      <Notice message="هذه الصيدلية غير متاحة لهذا الحساب." />
+      <a className="button button-secondary" href="#overview">العودة إلى لوحة التحكم</a>
+    </>}
+    {(accountPage || (!directory.busy && !directory.error && !unavailableBranch)) &&
+      <Fragment key={workspace?.id ?? 'account'}>{pages[section.key]}</Fragment>}
     {registeringBranch && <PharmacyIdentityEditor onClose={() => setRegisteringBranch(false)} onSaved={created => {
       setRegisteringBranch(false)
-      setBranchId(created.id)
-      assigned.refresh()
-      navigate('settings')
+      directory.refresh()
+      navigateTo(branchHash(created.id, 'settings'))
     }} />}
   </Layout>
+}
+
+function branchHash(id, section) {
+  return `pharmacies/${id}/${section}`
 }
 
 function EmailVerification({ onRefresh }) {

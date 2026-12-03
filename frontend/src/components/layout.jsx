@@ -9,22 +9,30 @@ export function Brand() {
   </div>
 }
 
-export function Layout({ user, sections, section, selectSection, branches, branch, selectBranch, signOut, children }) {
+export function Layout({ user, workspaceSections, accountSections, section, sectionHash, branches, branch, selectBranch, signOut, children }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const firstLetter = user.name?.trim()?.[0] || 'أ'
-  const label = branch?.pivot?.role && !['platform', 'customer-orders'].includes(section.key)
-    ? membershipRoles[branch.pivot.role] : roles[user.role]
+  const label = branch?.pivot?.role ? membershipRoles[branch.pivot.role] : roles[user.role]
+
+  function sectionLink(item) {
+    const active = section.key === item.key
+    return <a key={item.key} href={`#${sectionHash(item.key)}`}
+      className={`nav-link ${active ? 'nav-active' : ''}`} aria-current={active ? 'page' : undefined}
+      onClick={() => setMenuOpen(false)}>
+      <item.icon size={21} /><span>{item.label}</span>
+    </a>
+  }
+
   return <div className="workspace">
     {menuOpen && <button className="drawer-backdrop" onClick={() => setMenuOpen(false)} aria-label="إغلاق القائمة" />}
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="sidebar-brand"><Brand /><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="إغلاق القائمة"><X size={20} /></button></div>
       <nav aria-label="القائمة الرئيسية" className="menu">
-        {sections.map(item => <button key={item.key}
-          className={`nav-link ${section.key === item.key ? 'nav-active' : ''}`}
-          aria-current={section.key === item.key ? 'page' : undefined}
-          onClick={() => { selectSection(item.key); setMenuOpen(false) }}>
-          <item.icon size={21} /><span>{item.label}</span>
-        </button>)}
+        {workspaceSections.map(sectionLink)}
+        {accountSections.length > 0 && <>
+          <hr className="my-4 border-outline" />
+          {accountSections.map(sectionLink)}
+        </>}
       </nav>
       <div className="sidebar-foot">
         <button className="nav-link sign-out" onClick={signOut}><LogOut size={19} /><span>تسجيل الخروج</span></button>
@@ -34,12 +42,19 @@ export function Layout({ user, sections, section, selectSection, branches, branc
       <header className="app-header">
         <div className="header-start">
           <button className="icon-button menu-toggle" aria-label="فتح القائمة" onClick={() => setMenuOpen(true)}><Menu size={23} /></button>
-          <span className="header-section">{section.label}</span>
+          {branch ? <div className="header-branch">
+            <span className="icon-box size-10"><Store size={19} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <span className="block truncate font-black" title={branch.name}>{branch.name}</span>
+              <span className="block truncate text-xs font-semibold text-muted" title={branch.address}>{branch.address}</span>
+            </div>
+          </div> : <span className="header-section">{section.label}</span>}
         </div>
         <div className="header-end">
-          {branches.length > 0 && <div className="branch-picker"><Store size={16} aria-hidden="true" />
-            <Select aria-label="اختر الصيدلية" value={branch?.id ?? ''} onChange={event => selectBranch(Number(event.target.value))}>
-              {branches.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+          {(branches.length > 1 || (!branch && branches.length === 1)) && <div className="branch-picker">
+            <Select aria-label="اختر الصيدلية" value={branch?.id ?? ''} onChange={event => selectBranch(event.target.value)}>
+              {!branch && <option value="" disabled>اختر الصيدلية</option>}
+              {branches.map(item => <option value={item.id} key={item.id}>{item.name} · {item.address}</option>)}
             </Select>
           </div>}
           <div className="header-user"><span className="avatar">{firstLetter}</span>

@@ -299,7 +299,7 @@ paths:
     get:
       summary: List pharmacies for a developer
       responses:
-        '200': {description: Paginated pharmacies}
+        '200': {description: Paginated pharmacies with their platform approval timestamps}
     post:
       summary: Add a pending pharmacy as a developer
       requestBody:
@@ -718,7 +718,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Pharmacy'
     patch:
-      summary: Edit identity and contact data for an owned branch
+      summary: Edit identity and contact data as the branch owner or a developer
       description: Material identity changes clear platform approval and owner confirmation and require fresh license evidence.
       requestBody:
         required: true
@@ -836,14 +836,15 @@ paths:
     parameters:
       - $ref: '#/components/parameters/PharmacyContext'
     get:
-      summary: Read the private profile of an assigned pharmacy
+      summary: Read the selected pharmacy's private profile
+      description: Available to the assigned owner and branch managers. Developers specify X-Pharmacy-ID and also receive a nullable license_status without license evidence.
       responses:
         '200': {$ref: '#/components/responses/PharmacyProfileResult'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/PharmacySelection'}
     patch:
-      summary: Update the phone number of an assigned pending or active pharmacy
+      summary: Update the phone number of a pending or active pharmacy as its owner, branch manager or a developer
       requestBody:
         required: true
         content:
@@ -861,13 +862,13 @@ paths:
     parameters:
       - $ref: '#/components/parameters/PharmacyContext'
     get:
-      summary: Read private operating settings for an assigned pharmacy
+      summary: Read operating settings as the pharmacy owner, branch manager or a developer
       responses:
         '200': {$ref: '#/components/responses/PharmacyOperationsResult'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/PharmacySelection'}
     patch:
-      summary: Update operating settings for an assigned pending or active pharmacy
+      summary: Update operating settings for a pending or active pharmacy as its owner, branch manager or a developer
       requestBody:
         required: true
         content:
@@ -963,7 +964,8 @@ paths:
         '422': {description: Invalid upload or request data}
   /pharmacy/prescription-requests:
     get:
-      summary: List prescription requests for the selected pharmacy membership
+      summary: List prescription requests for the selected active pharmacy in local or test environments
+      description: Available to the assigned owner, branch managers and developers. A developer must specify X-Pharmacy-ID.
       parameters:
         - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
       responses:
@@ -976,6 +978,7 @@ paths:
       - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
     get:
       summary: Open the private prescription image for the selected pharmacy
+      description: Available to the assigned owner, branch managers and developers in local or test environments. A developer must specify X-Pharmacy-ID.
       responses:
         '200':
           description: Image with private, no-store cache policy
@@ -989,6 +992,7 @@ paths:
       - {name: X-Pharmacy-ID, in: header, schema: {type: integer}}
     patch:
       summary: Record the pharmacy's written review once
+      description: Available to the assigned owner, branch managers and developers in local or test environments. A developer must specify X-Pharmacy-ID.
       requestBody:
         required: true
         content:
@@ -1058,6 +1062,7 @@ paths:
       - $ref: '#/components/parameters/PharmacyContext'
     get:
       summary: List tenant-scoped pharmacy listings
+      description: Developers can read listings for a selected pending or suspended pharmacy. Listing writes still require an active, approved pharmacy.
       parameters:
         - $ref: '#/components/parameters/CatalogPage'
         - $ref: '#/components/parameters/CatalogPageSize'
@@ -1100,17 +1105,25 @@ paths:
   /pharmacy/orders:
     get:
       summary: List the selected pharmacy's pickup orders
+      description: >
+        Assigned staff can read orders and customer contact details for their branch. The customer object exposes id, name, email and nullable phone.
+        next_statuses is empty for read-only viewers. Developers can read the order history of pending and suspended pharmacies and must specify X-Pharmacy-ID.
       parameters:
         - $ref: '#/components/parameters/PharmacyContext'
         - $ref: '#/components/parameters/CatalogPage'
       responses:
-        '200': {description: 'Paginated orders with items, pickup status history, next_statuses and summary counts'}
+        '200': {description: 'Paginated orders with contact details, items, status history, next_statuses and summary counts. Private, no-store.'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/PharmacySelection'}
   /pharmacy/orders/{orderId}/status:
     patch:
-      summary: Advance an order in the selected pharmacy's local pickup workflow
+      summary: Advance an order in the selected pharmacy's local fulfillment workflow
+      description: >
+        Assigned owners, managers, staff and developers can update orders at an active branch.
+        Pending orders can be accepted or rejected. After preparation, a ready order can be completed at the branch
+        or marked out_for_delivery after courier handoff. Only an order out for delivery can be marked delivered.
+        A developer must specify X-Pharmacy-ID.
       parameters:
         - $ref: '#/components/parameters/PharmacyContext'
         - {name: orderId, in: path, required: true, schema: {type: integer, minimum: 1}}
@@ -1122,7 +1135,7 @@ paths:
               type: object
               required: [status]
               properties:
-                status: {enum: [accepted, rejected, preparing, ready_for_pickup, completed]}
+                status: {enum: [accepted, rejected, preparing, ready_for_pickup, completed, out_for_delivery, delivered]}
       responses:
         '200': {description: Updated pharmacy order}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -1318,7 +1331,7 @@ components:
     PharmacyContext:
       name: X-Pharmacy-ID
       in: header
-      description: Supply when more than one eligible membership exists. Membership and scope are checked by the server.
+      description: Supply when more than one eligible membership exists. Developers must supply it on routes that support developer pharmacy operations. The server checks the actor and branch scope.
       schema: {type: integer}
   responses:
     PharmacyProfileResult:

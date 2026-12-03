@@ -5,7 +5,7 @@ import { Badge, Empty, Field, Modal, Notice, Paging, ReloadButton, ResourceBody,
 import { catalogSubtitle, money, number } from '../model'
 import { useResource } from '../use-resource'
 
-export function Inventory({ pharmacy }) {
+export function Inventory({ pharmacy, readOnly = false }) {
   const [page, setPage] = useState(1)
   const [editor, setEditor] = useState(null)
   const [confirm, setConfirm] = useState(null)
@@ -30,19 +30,21 @@ export function Inventory({ pharmacy }) {
 
   return <>
     <div className="section-heading">
-      <div><h1>الأدوية والعروض</h1><p>اختر دواءً من الكتالوج أو سجّل دواءً جديدًا وحدّد سعره في صيدليتك.</p></div>
+      <div><h1>الأدوية والعروض</h1>
+        <p>{readOnly ? 'عروض الصيدلية متاحة للعرض. التعديل يتطلب تفعيل الصيدلية واعتمادها.' : 'اختر دواءً من الكتالوج أو سجّل دواءً جديدًا وحدّد سعره في صيدليتك.'}</p></div>
       <div className="toolbar"><ReloadButton onClick={resource.refresh} />
-        <button className="button button-primary" onClick={() => setEditor({})}><Plus size={18} /> إضافة دواء</button>
+        {!readOnly && <button className="button button-primary" onClick={() => setEditor({})}><Plus size={18} /> إضافة دواء</button>}
       </div>
     </div>
     {error && !confirm && <Notice message={error} />}
     <section className="surface">
       <ResourceBody resource={resource}>{data => <>
         {data.data.length ? <div className="table-scroll"><table>
-          <thead><tr><th>الدواء</th><th>رمز الصيدلية</th><th>السعر</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+          <thead><tr><th>الدواء</th><th>رمز الصيدلية</th><th>السعر</th><th>الحالة</th>{!readOnly && <th>الإجراءات</th>}</tr></thead>
           <tbody>{data.data.map(listing => {
             const active = listing.listing_status === 'active'
             const draft = listing.catalog_product.status === 'draft'
+            const status = draft ? ['بانتظار مراجعة الكتالوج', 'warning'] : active ? ['نشط', 'success'] : ['غير نشط', 'neutral']
             return <tr key={listing.id}>
               <td><div className="row-identity"><span className="icon-box size-9"><Pill size={16} /></span>
                 <div><p className="font-extrabold">{listing.local_name || listing.catalog_product.name}</p>
@@ -50,14 +52,14 @@ export function Inventory({ pharmacy }) {
                 </div></div></td>
               <td className="text-muted">{listing.local_sku || '—'}</td>
               <td className="font-bold whitespace-nowrap">{money(listing.price)}</td>
-              <td>{draft ? <Badge value={['بانتظار مراجعة الكتالوج', 'warning']} /> : <button className="rounded-full" title={active ? 'إخفاء العرض' : 'تفعيل العرض'} disabled={saving}
+              <td>{draft || readOnly ? <Badge value={status} /> : <button className="rounded-full" title={active ? 'إخفاء العرض' : 'تفعيل العرض'} disabled={saving}
                 onClick={() => mutate(listing, '/status', 'PATCH', { listing_status: active ? 'inactive' : 'active' })}>
-                <Badge value={active ? ['نشط', 'success'] : ['غير نشط', 'neutral']} />
+                <Badge value={status} />
               </button>}</td>
-              <td><div className="flex gap-2">
+              {!readOnly && <td><div className="flex gap-2">
                 <button className="icon-button" aria-label={`تعديل ${listing.catalog_product.name}`} title="تعديل" onClick={() => setEditor(listing)}><Edit3 size={17} /></button>
                 <button className="icon-button text-danger" aria-label={`حذف ${listing.catalog_product.name}`} title="حذف" onClick={() => { setError(null); setConfirm(listing) }}><Trash2 size={17} /></button>
-              </div></td>
+              </div></td>}
             </tr>
           })}</tbody>
         </table></div> : <Empty icon={Boxes} title="لا توجد أدوية مدرجة" />}

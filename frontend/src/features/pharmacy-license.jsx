@@ -4,7 +4,7 @@ import { api, errorMessage } from '../api'
 import { Badge, Field, Modal, Notice, ResourceBody } from '../components/ui'
 import { useResource } from '../use-resource'
 
-const statuses = {
+export const licenseStatuses = {
   pending: ['قيد المراجعة', 'warning'],
   approved: ['الترخيص معتمد', 'success'],
   rejected: ['يلزم إعادة الإرسال', 'danger'],
@@ -73,7 +73,7 @@ export function PharmacyLicense({ endpoint, pharmacy, canSubmit, canReview, onAp
     {saved && <p role="status" className="text-sm text-success">{saved}</p>}
     <ResourceBody resource={resource}>{({ data: license }) => <>
       {license ? <div className="flex flex-wrap items-center gap-3">
-        <Badge value={statuses[license.status]} />
+        <Badge value={licenseStatuses[license.status]} />
         {license.reference && <span className="text-sm text-muted">مرجع الترخيص <bdi>{license.reference}</bdi></span>}
         {onApprove && <button type="button" className="button button-secondary" disabled={busy}
           onClick={() => download(license)}><Download size={17} /> تنزيل مستند الترخيص</button>}

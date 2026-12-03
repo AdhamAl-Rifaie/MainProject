@@ -17,6 +17,13 @@ use RuntimeException;
 
 class LocalMarketplaceDemoSeeder extends Seeder
 {
+    public const BRANCH_NAMES = [
+        'delta' => 'صيدلية الدلتا التجريبية',
+        'station' => 'صيدلية المحطة التجريبية',
+        'palms' => 'صيدلية النخيل التجريبية',
+        'safwa' => 'صيدلية الصفوة التجريبية',
+    ];
+
     public function run(): void
     {
         if (! app()->environment('local', 'testing')) {
@@ -80,10 +87,10 @@ class LocalMarketplaceDemoSeeder extends Seeder
 
         $pharmacies = [];
         foreach ([
-            ['صيدلية الدلتا التجريبية', 'شكري القوتلي', 30.9742, 31.1690],
-            ['صيدلية المحطة التجريبية', 'ميدان المحطة', 30.9708, 31.1675],
-            ['صيدلية النخيل التجريبية', 'أبو شاهين', 30.9780, 31.1540],
-            ['صيدلية الصفوة التجريبية', 'منشية البكري', 30.9582, 31.1765],
+            [self::BRANCH_NAMES['delta'], 'شكري القوتلي', 30.9742, 31.1690],
+            [self::BRANCH_NAMES['station'], 'ميدان المحطة', 30.9708, 31.1675],
+            [self::BRANCH_NAMES['palms'], 'أبو شاهين', 30.9780, 31.1540],
+            [self::BRANCH_NAMES['safwa'], 'منشية البكري', 30.9582, 31.1765],
         ] as [$name, $address, $latitude, $longitude]) {
             $pharmacy = Pharmacy::firstOrNew(['name' => $name]);
             if (! $pharmacy->exists) {
@@ -151,7 +158,7 @@ class LocalMarketplaceDemoSeeder extends Seeder
                 'unit_price_minor' => (int) str_replace('.', '', $listing->price),
             ]]);
             foreach ($statuses as $status) {
-                app(AdvancePickupOrder::class)->forPharmacy($users['staff'], (string) $pharmacy->id, $order->id, $status);
+                app(AdvancePickupOrder::class)->forPharmacy($users['owner'], (string) $pharmacy->id, $order->id, $status);
             }
         }
     }

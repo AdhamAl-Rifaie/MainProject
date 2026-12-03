@@ -26,6 +26,8 @@ class Pharmacy extends Model
 
     public const MEMBERSHIP_ROLES = [User::ROLE_OWNER, ...self::OPERATOR_ROLES];
 
+    public const MANAGEMENT_ROLES = [User::ROLE_OWNER, User::ROLE_ADMIN];
+
     public const IDENTITY_FIELDS = ['name', 'address', 'city', 'governorate', 'latitude', 'longitude'];
 
     public const APPROVAL_RESET = ['confirmed_at' => null, 'confirmed_by' => null, 'platform_verified_at' => null];

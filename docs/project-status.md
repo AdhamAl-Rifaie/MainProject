@@ -1,5 +1,45 @@
 # Project status
 
+## 2026-12-03 · Staff order updates and manual delivery status
+
+Staff can accept or reject orders at their assigned active branch and record preparation, pickup or delivery progress. A prepared order can be collected at the branch or marked out for delivery when a courier takes it. Once out for delivery, the order can be marked delivered. The order status and history use the existing schema and appear on the React dashboard and in Flutter tracking after refresh. Branch settings, team tools and prescription reviews use their existing role checks.
+
+Delivery status is entered by the branch after handoff and delivery. The current checkout, address and courier assignment contracts require no changes for this tracking flow.
+
+**Verified** with 68 Laravel tests on isolated SQLite (1,123 assertions), 22 Flutter tests, a React production build, Pint, route caching and OpenAPI checks. Chrome verified staff acceptance through delivery, the in-person pickup option, branch isolation and the restricted staff settings. Flutter tracking tests covered courier handoff and delivery after refresh.
+
+## 2026-12-03 · Owner and staff pharmacy permissions
+
+Owners can manage their branch's listings, orders, team, profile and operating settings. Staff can create, update and remove listings and read the orders placed at their assigned branch. Order status changes, branch settings, team tools and prescription review are restricted on the server. Branch manager permissions are unchanged.
+
+Branch order details show the customer's account ID, name, email and verified phone when available. The React and Blade views use the same branch-scoped order data. The customer-facing order response continues to exclude this private contact object. The change requires no database migration.
+
+**Verified** with 68 Laravel tests on isolated SQLite (1,101 assertions), a React production build, Pint, route caching and OpenAPI checks. Chrome verified a staff listing edit, order contact details, denied staff order updates and cross-branch reads, owner order acceptance and the branch manager view.
+
+## 2026-12-03 · Separate demo sign-ins for each pharmacy
+
+The local SQLite database has 12 branch-specific demo accounts for Delta, Station, Palms and Safwa. Each branch has its own owner, manager and staff sign-in. The manager's `admin` role is stored on the pharmacy membership. Platform administration remains restricted to platform administrators and developers through their respective routes.
+
+The local-only seeder adds one membership per account and checks existing accounts before a retry. It leaves pharmacy approval, order and listing data in place. See the [demo sign-in guide](../backend/MD/DEMO_PICKUP_ORDER_FLOW.md#separate-pharmacy-accounts).
+
+**Verified** all 12 sign-ins over the running dashboard and checked that each account sees one branch and receives a denial for another branch and platform routes. Chrome verified the owner, branch manager and staff views and rejected a direct link to an unassigned branch. The Laravel suite passed 68 tests on isolated SQLite (1,074 assertions). Palms was already pending in the local database and retains its existing approval state.
+
+## 2026-12-03 · Developer pharmacy operations
+
+The React developer workspace opens the platform pharmacy directory on sign-in. Each branch has a management link and an orders shortcut. The developer can switch branches and manage pickup orders, canonical listings, the team, branch details and operating settings. The developer can see license status and use the existing directory actions to suspend, reopen or archive the branch.
+
+Laravel requires an explicit branch on the operational APIs and scopes each order, listing and local prescription request to that branch. Developers can view historical orders and listings for pending or suspended branches. Existing activation, pickup transition, owner confirmation, platform approval and local prescription rules apply. The change requires no database migration.
+
+**Verified** with 66 Laravel tests on isolated SQLite (949 assertions), a React production build, Pint on the changed PHP files, route caching, and OpenAPI parsing and reference checks. Chrome verified developer sign-in, order acceptance, inventory and settings edits, team and license status views, branch suspension, historical reads, and the owner workspace with synthetic data.
+
+## 2026-12-03 · Pharmacy dashboard workspaces
+
+Each pharmacy has a dashboard link under `#pharmacies/{id}/{section}`. The header shows the selected branch name and address, and the switcher loads all branches assigned to the signed-in account. Reloading a page or using browser history restores the branch and its section. Switching branches clears the previous branch's open dialogs and form state. An unassigned branch link shows an access message before any branch data is requested.
+
+Listings, pickup orders, prescription requests, team management, and settings continue to use the selected pharmacy's membership and role. Owners, managers, and staff use their individual sign-ins. Platform and customer pages keep their existing links. No database migration or API change is required.
+
+**Verified** with a React production build and 63 Laravel tests on SQLite (890 assertions). Chrome exercised 25 assigned branches, branch switching and reload, new branch registration, scoped dashboard reads, denied access to an unassigned branch, mobile layout, and the platform and customer views.
+
 ## 2026-12-02 · Mobile home and customer order support
 
 Refreshed the Arabic RTL Home from the supplied screen reference. Home includes a cart shortcut, dedicated search, available catalog categories, the active order banner, prescription and order shortcuts, a priced listing rail when nearby offers are available, and a vertical list of nearby pharmacies. Order lists and tracking link to support with the order number. The support destination is supplied through `SUPPORT_EMAIL`.

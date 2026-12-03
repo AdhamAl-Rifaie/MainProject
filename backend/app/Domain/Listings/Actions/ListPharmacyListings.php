@@ -12,7 +12,7 @@ class ListPharmacyListings
 
     public function list(User $user, ?string $selectedPharmacyId, int $perPage): LengthAwarePaginator
     {
-        $pharmacy = $this->listingAccess->resolveEligible($user, $selectedPharmacyId);
+        $pharmacy = $this->listingAccess->resolveForRead($user, $selectedPharmacyId);
 
         return $pharmacy->pharmacyProducts()
             ->with('catalogProduct')

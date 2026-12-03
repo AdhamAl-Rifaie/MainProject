@@ -1,31 +1,31 @@
 import { useState } from 'react'
-import { Building2, MapPin, Plus, Settings2, Store, Trash2, UsersRound } from 'lucide-react'
+import { Building2, ClipboardList, MapPin, Plus, Settings2, Store, Trash2 } from 'lucide-react'
 import { api, errorMessage } from '../api'
 import { Badge, Empty, Field, Modal, Notice, Paging, ReloadButton, ResourceBody } from '../components/ui'
 import { pharmacyStatuses } from '../model'
 import { useResource } from '../use-resource'
-import { PharmacyTeam } from './team'
 import { PharmacyLicense } from './pharmacy-license'
 
-export function PlatformPharmacies({ developer }) {
+export function PlatformPharmacies({ developer, branchHash, onChanged }) {
   const [page, setPage] = useState(1)
   const [modal, setModal] = useState(null)
   const [selected, setSelected] = useState(null)
   const root = developer ? '/developer/pharmacies' : '/admin/pharmacies'
   const resource = useResource(`${root}?page=${page}`)
-  const onSaved = () => { setModal(null); resource.refresh() }
+  const onSaved = () => {
+    setModal(null)
+    resource.refresh()
+    if (developer) onChanged()
+  }
 
   if (selected) return <>
     <button className="button button-secondary mb-4" onClick={() => { setSelected(null); resource.refresh() }}><Building2 size={16} /> قائمة الصيدليات</button>
-    {developer ? <>
-      <div className="mb-4 font-extrabold">{selected.name}</div>
-      <PharmacyTeam key={selected.id} pharmacy={selected.id} developer />
-    </> : <AdminBranch key={selected.id} id={selected.id} />}
+    <AdminBranch key={selected.id} id={selected.id} />
   </>
 
   return <>
     <div className="section-heading">
-      <div><h1>صيدليات المنصة</h1><p>{developer ? 'إدارة تسجيل الصيدليات والعضويات.' : 'مراجعة الصيدليات ومتابعة اعتمادها.'}</p></div>
+      <div><h1>صيدليات المنصة</h1><p>{developer ? 'افتح أي صيدلية لإدارة طلباتها وأدويتها وفريقها وإعداداتها.' : 'مراجعة الصيدليات ومتابعة اعتمادها.'}</p></div>
       <div className="toolbar"><ReloadButton onClick={resource.refresh} />
         {developer && <button className="button button-primary" onClick={() => setModal({ kind: 'create' })}><Plus size={17} /> إضافة صيدلية</button>}
       </div>
@@ -39,7 +39,8 @@ export function PlatformPharmacies({ developer }) {
           <td><Badge value={pharmacyStatuses[pharmacy.status]} /></td>
           <td><div className="flex flex-wrap gap-2">
             {developer && <>
-              <button className="button button-secondary" onClick={() => setSelected(pharmacy)}><UsersRound size={16} /> الفريق</button>
+              <a className="button button-primary" href={`#${branchHash(pharmacy.id, 'overview')}`}><Store size={16} /> إدارة الصيدلية</a>
+              <a className="button button-secondary" href={`#${branchHash(pharmacy.id, 'orders')}`}><ClipboardList size={16} /> الطلبات</a>
               <button className="button button-secondary" onClick={() => setModal({ kind: 'status', pharmacy })}><Settings2 size={16} /> تغيير الحالة</button>
               <button className="icon-button text-danger" aria-label={`أرشفة ${pharmacy.name}`}
                 onClick={() => setModal({ kind: 'remove', pharmacy })}><Trash2 size={17} /></button>

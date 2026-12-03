@@ -35,6 +35,16 @@ export async function request(path, { method = 'GET', body, pharmacy, signal, as
 
 export const api = (path, options) => request('/api/v1' + path, options)
 
+export async function loadPharmacyPages(path, options) {
+  const firstPage = await api(path, options)
+  const branches = [...firstPage.data]
+  for (let page = 2; page <= firstPage.last_page; page++) {
+    const result = await api(`${path}?page=${page}`, options)
+    branches.push(...result.data)
+  }
+  return branches
+}
+
 export async function signIn(email, password) {
   await request('/sanctum/csrf-cookie')
   const { data } = await request('/dashboard/session', {

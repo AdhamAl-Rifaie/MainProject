@@ -90,6 +90,9 @@ class PharmacyLicenseTest extends TestCase
         $this->getJson(self::OWNER, $headers)->assertUnauthorized();
         $this->actingAs($staff, 'sanctum')->getJson(self::OWNER, $headers)->assertForbidden();
         $this->upload($headers, 'denied')->assertForbidden();
+        $this->patchJson('/api/v1/pharmacy/profile', ['phone' => '01000000000'], $headers)->assertForbidden();
+        $first->users()->updateExistingPivot($staff->id, ['role' => User::ROLE_ADMIN]);
+        $this->getJson(self::OWNER, $headers)->assertForbidden();
         $this->patchJson('/api/v1/pharmacy/profile', ['phone' => '01000000000'], $headers)->assertOk();
         $this->patchJson('/api/v1/pharmacy/operations', ['delivery_enabled' => true, 'operating_hours' => [
             ['weekday' => 3, 'opens_at' => '22:00', 'closes_at' => '02:00'],

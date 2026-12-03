@@ -12,7 +12,7 @@ class ShowPharmacyListing
 
     public function show(User $user, ?string $selectedPharmacyId, int|string $listingId): PharmacyProduct
     {
-        $pharmacy = $this->listingAccess->resolveEligible($user, $selectedPharmacyId);
+        $pharmacy = $this->listingAccess->resolveForRead($user, $selectedPharmacyId);
 
         return $this->listingAccess->listing($pharmacy, $listingId);
     }

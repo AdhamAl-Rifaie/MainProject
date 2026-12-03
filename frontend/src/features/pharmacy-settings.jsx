@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { api, errorMessage } from '../api'
 import { Badge, Field, Modal, Notice, ResourceBody, Select } from '../components/ui'
 import { useResource } from '../use-resource'
-import { PharmacyLicense } from './pharmacy-license'
+import { licenseStatuses, PharmacyLicense } from './pharmacy-license'
 
 const days = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
 
@@ -39,7 +39,7 @@ function SaveFields({ state, label = 'حفظ التغييرات' }) {
   </>
 }
 
-export function PharmacySettings({ pharmacy, owner, onIdentitySaved }) {
+export function PharmacySettings({ pharmacy, owner, developer, onIdentitySaved }) {
   const profile = useResource('/pharmacy/profile', pharmacy)
   const operations = useResource('/pharmacy/operations', pharmacy)
   const [edit, setEdit] = useState(false)
@@ -51,7 +51,7 @@ export function PharmacySettings({ pharmacy, owner, onIdentitySaved }) {
         <h2 className="font-extrabold">{data.name}</h2>
         <p className="mb-3 text-sm text-muted">{data.address}</p>
         {data.status === 'suspended' ? <p className="text-sm text-muted">الصيدلية موقوفة. يمكن عرض البيانات الحالية.</p>
-          : owner
+          : owner || developer
             ? <button className="button button-secondary" onClick={() => setEdit(true)}>تعديل بيانات الصيدلية</button>
             : <ContactForm pharmacy={pharmacy} phone={data.phone} />}
       </section>
@@ -59,6 +59,13 @@ export function PharmacySettings({ pharmacy, owner, onIdentitySaved }) {
         pharmacy={pharmacy} operations={response.data} readOnly={data.status === 'suspended'} />}</ResourceBody>
       {owner && <PharmacyLicense endpoint="/pharmacy/license" pharmacy={pharmacy}
         canSubmit={data.status !== 'suspended' && !data.platform_verified_at} />}
+      {developer && <section className="surface mb-4 space-y-3 p-5">
+        <h2 className="font-extrabold">حالة الترخيص والاعتماد</h2>
+        <div className="flex flex-wrap gap-2">
+          <Badge value={data.platform_verified_at ? ['اعتمدتها المنصة', 'success'] : ['لم تعتمدها المنصة', 'neutral']} />
+          <Badge value={licenseStatuses[data.license_status] ?? ['لا يوجد مستند ترخيص', 'neutral']} />
+        </div>
+      </section>}
       {edit && <PharmacyIdentityEditor pharmacy={data} onClose={() => setEdit(false)}
         onSaved={() => { setEdit(false); profile.refresh(); operations.refresh(); onIdentitySaved() }} />}
     </>}</ResourceBody>

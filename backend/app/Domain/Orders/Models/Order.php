@@ -2,7 +2,9 @@
 
 namespace App\Domain\Orders\Models;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Order extends Model
@@ -13,7 +15,8 @@ class Order extends Model
         self::PENDING => ['accepted', 'rejected'],
         'accepted' => ['preparing'],
         'preparing' => ['ready_for_pickup'],
-        'ready_for_pickup' => ['completed'],
+        'ready_for_pickup' => ['completed', 'out_for_delivery'],
+        'out_for_delivery' => ['delivered'],
     ];
 
     protected $fillable = [
@@ -29,6 +32,11 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class)->orderBy('id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function currentStatus(): string

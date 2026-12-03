@@ -12,7 +12,9 @@ export const orderStatuses = {
   pending_confirmation: ['بانتظار التأكيد', 'warning'],
   accepted: ['تم القبول', 'blue'],
   preparing: ['جارٍ التجهيز', 'blue'],
-  ready_for_pickup: ['جاهز للاستلام', 'success'],
+  ready_for_pickup: ['تم التجهيز', 'success'],
+  out_for_delivery: ['خرج للتوصيل', 'blue'],
+  delivered: ['تم التوصيل', 'success'],
   completed: ['تم الاستلام', 'success'],
   rejected: ['مرفوض', 'danger'],
   expired: ['منتهي المهلة', 'neutral'],
@@ -22,8 +24,10 @@ export const orderActions = {
   accepted: 'قبول الطلب',
   rejected: 'رفض الطلب',
   preparing: 'بدء التجهيز',
-  ready_for_pickup: 'جاهز للاستلام',
-  completed: 'تأكيد الاستلام',
+  ready_for_pickup: 'تم التجهيز',
+  completed: 'تأكيد استلام العميل من الفرع',
+  out_for_delivery: 'خرج للتوصيل',
+  delivered: 'تم التوصيل',
 }
 
 export const pharmacyStatuses = {

@@ -105,7 +105,7 @@ class PharmacyListingsTest extends TestCase
         ]);
     }
 
-    public function test_manual_medicine_creation_requires_valid_fields_and_pharmacy_membership(): void
+    public function test_manual_medicine_creation_requires_valid_fields_and_pharmacy_access(): void
     {
         [$owner, $pharmacy] = $this->eligibleOwner();
         $category = Category::create(['name' => 'Medicines', 'product_type' => CatalogProduct::MEDICINE]);
@@ -114,7 +114,7 @@ class PharmacyListingsTest extends TestCase
         $payload = ['medicine' => ['name' => 'Example', 'category_id' => $category->id], 'price' => 10];
         $headers = ['X-Pharmacy-ID' => (string) $pharmacy->id];
         $this->actingAs(User::factory()->create(['role' => User::ROLE_DEVELOPER]), 'sanctum');
-        $this->postJson(self::LISTINGS, $payload, $headers)->assertForbidden();
+        $this->postJson(self::LISTINGS, $payload)->assertUnprocessable();
         $this->actingAs(User::factory()->create(['role' => User::ROLE_OWNER]), 'sanctum');
         $this->postJson(self::LISTINGS, $payload, $headers)->assertForbidden();
 

@@ -23,6 +23,7 @@ class PharmacyProfileResource extends JsonResource
             'confirmed_at' => $this->confirmed_at,
             'platform_verified_at' => $this->platform_verified_at,
             'requires_license' => $this->requires_license,
+            'license_status' => $this->whenLoaded('license', fn ($license) => $license->status),
         ];
     }
 }

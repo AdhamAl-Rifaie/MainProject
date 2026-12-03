@@ -140,6 +140,7 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
       'accepted',
       'preparing',
       'ready_for_pickup',
+      'out_for_delivery',
     };
     for (final order in response['data'] as List) {
       if (order case {'id': final int id, 'status': final String status}

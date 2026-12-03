@@ -52,7 +52,8 @@
   }
   .header-start, .header-end { @apply flex min-w-0 items-center gap-4; }
   .header-section { @apply text-base font-black; }
-  .branch-picker { @apply flex items-center gap-1 text-primary; }
+  .header-branch { @apply flex min-w-0 items-center gap-2.5; }
+  .branch-picker { @apply flex min-w-0 items-center; }
   .header-user { @apply flex min-w-0 items-center gap-2 border-s border-outline ps-4; }
   .avatar { @apply grid size-10 shrink-0 place-items-center rounded-full bg-soft font-black text-primary; }
   .header-user-text { @apply max-w-45 truncate text-sm font-extrabold; }
@@ -165,9 +166,11 @@
 @media (max-width: 36rem) {
   .app-header { min-height: 65px; }
   .header-start, .header-end { gap: 8px; }
-  .header-section, .header-user-text, .branch-picker > svg { display: none; }
+  .header-section, .header-user-text, .header-branch > .icon-box { display: none; }
+  .header-branch { font-size: 14px; }
   .header-user { padding-inline-start: 8px; }
   .select-wrap select { max-width: min(56vw, 230px); }
+  .branch-picker select { max-width: min(34vw, 180px); }
   .hero-photo { width: 68%; }
   .hero-shade { background: linear-gradient(to left, #1467b9 0%, #1976d3eb 50%, #0e40735e 100%); }
   .hero-content { padding: 18px; }

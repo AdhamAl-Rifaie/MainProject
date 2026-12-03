@@ -52,6 +52,7 @@ class LocalPickupFlowTest extends TestCase
         $this->assertDatabaseCount('orders', 3);
         $this->getJson('/api/v1/orders')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->getJson("/api/v1/orders/$id")->assertOk()
+            ->assertJsonMissingPath('data.customer')
             ->assertJsonPath('data.items.0.unit_price_minor', $payload['items'][0]['unit_price_minor']);
 
         $payload['items'][0]['quantity'] = 99;
@@ -65,7 +66,7 @@ class LocalPickupFlowTest extends TestCase
         $this->actingAs($other, 'sanctum')->getJson("/api/v1/orders/$id")->assertNotFound();
     }
 
-    public function test_only_assigned_staff_can_advance_the_saved_order_and_expiry_is_enforced(): void
+    public function test_legacy_dashboard_allows_assigned_staff_to_update_orders_and_enforces_expiry(): void
     {
         $this->seed(LocalMarketplaceDemoSeeder::class);
         $order = Order::where('status', Order::PENDING)->firstOrFail();
@@ -77,7 +78,7 @@ class LocalPickupFlowTest extends TestCase
         $this->actingAs($customer, 'web')->withSession(['dashboard_auth_version' => $customer->session_version])
             ->patch("$url/$order->id", ['status' => 'accepted'])->assertForbidden();
         $this->actingAs($staff, 'web')->withSession(['dashboard_auth_version' => $staff->session_version])
-            ->get($url)->assertOk()->assertSee("Order #$order->id");
+            ->get($url)->assertOk()->assertSee("Order #$order->id")->assertSee($customer->email)->assertSee('value="accepted"', false);
         $this->patch("/dashboard/pharmacies/$other->id/orders/$order->id", ['status' => 'accepted'])->assertNotFound();
         $this->patch("$url/$order->id", ['status' => 'completed'])->assertConflict();
         $this->patch("$url/$order->id", ['status' => 'accepted'])->assertRedirect($url);

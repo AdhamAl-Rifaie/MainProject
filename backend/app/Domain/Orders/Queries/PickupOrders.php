@@ -3,7 +3,6 @@
 namespace App\Domain\Orders\Queries;
 
 use App\Domain\Orders\Models\Order;
-use App\Domain\Pharmacies\Services\PharmacyAccess;
 use App\Models\Pharmacy;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -20,16 +19,10 @@ class PickupOrders
         return Order::where('customer_id', $customer->id)->with('items')->findOrFail($orderId);
     }
 
-    public function forPharmacy(User $member, string $pharmacyId, PharmacyAccess $access): LengthAwarePaginator
-    {
-        $pharmacy = $access->resolve($member, $pharmacyId, Pharmacy::MEMBERSHIP_ROLES);
-
-        return $this->queue($pharmacy);
-    }
-
     public function queue(Pharmacy $pharmacy): LengthAwarePaginator
     {
-        return Order::where('pharmacy_id', $pharmacy->id)->with('items')->latest('id')->paginate(20);
+        return Order::where('pharmacy_id', $pharmacy->id)
+            ->with(['items', 'customer:id,name,email,verified_phone'])->latest('id')->paginate(20);
     }
 
     public function queueSummary(Pharmacy $pharmacy): array

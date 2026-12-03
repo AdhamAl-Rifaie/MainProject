@@ -23,6 +23,7 @@ class PharmacyResource extends JsonResource
             'created_at',
             'updated_at',
             'pivot',
+            ...($request->user()?->isDeveloper() ? ['platform_verified_at'] : []),
         ]);
     }
 }

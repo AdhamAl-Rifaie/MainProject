@@ -154,6 +154,10 @@ void main() {
       await tester.tap(find.byTooltip('تحديث الحالة'));
       await tester.pumpAndSettle();
       expect(find.text('جاهز للاستلام'), findsWidgets);
+      status = 'out_for_delivery';
+      await tester.tap(find.byTooltip('تحديث الحالة'));
+      await tester.pumpAndSettle();
+      expect(find.text('خرج للتوصيل'), findsWidgets);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('طلب #12 · Demo pharmacy'), findsOneWidget);
@@ -167,9 +171,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(NavigationDestination, 'الرئيسية'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('طلب #12 · جاهز للاستلام'));
+      await tester.tap(find.text('طلب #12 · خرج للتوصيل'));
       await tester.pumpAndSettle();
       expect(find.text('تتبّع طلب #12'), findsOneWidget);
+      status = 'delivered';
+      await tester.tap(find.byTooltip('تحديث الحالة'));
+      await tester.pumpAndSettle();
+      expect(find.text('تم التوصيل'), findsWidgets);
     },
   );
 }

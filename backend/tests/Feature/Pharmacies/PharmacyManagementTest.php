@@ -66,6 +66,10 @@ class PharmacyManagementTest extends TestCase
         $staffToken = $this->postJson('/api/v1/login', ['email' => $staff->email, 'password' => 'password'])
             ->assertOk()->json('token');
         $this->useToken($staffToken);
+        $this->getJson(self::PROFILE)->assertForbidden();
+        $this->patchJson(self::PROFILE, ['phone' => '01000000000'])->assertForbidden();
+        $this->patchJson(self::OPERATIONS, ['accepting_requests' => true])->assertForbidden();
+        $this->useToken($ownerToken);
         $this->patchJson(self::PROFILE, ['phone' => '01000000000'])->assertOk()
             ->assertJsonPath('data.phone', '01000000000')->assertJsonMissingPath('data.reason');
         $this->patchJson(self::PROFILE, ['phone' => null, 'verification_status' => 'verified'])
@@ -79,8 +83,10 @@ class PharmacyManagementTest extends TestCase
         $this->assertDatabaseHas('pharmacy_decisions', ['pharmacy_id' => $id, 'actor_id' => $admin->id, 'event' => 'suspended']);
         $this->assertDatabaseCount('pharmacy_memberships', 2);
         $this->useToken($staffToken);
-        $this->getJson(self::OPERATIONS)->assertOk()->assertJsonPath('data.can_receive_new_requests', false);
+        $this->getJson(self::OPERATIONS)->assertForbidden();
         $this->patchJson(self::PROFILE, ['phone' => '01100000000'])->assertForbidden();
+        $this->useToken($ownerToken);
+        $this->getJson(self::OPERATIONS)->assertOk()->assertJsonPath('data.can_receive_new_requests', false);
         $this->useToken($adminToken);
         $this->postJson("$url/reopen", ['reason' => 'Synthetic reopen'])->assertOk()->assertJsonPath('data.status', 'pending');
         $this->useToken($ownerToken);
@@ -104,7 +110,8 @@ class PharmacyManagementTest extends TestCase
         $this->getJson(self::PROFILE, $otherHeader)->assertForbidden();
         $this->patchJson(self::OPERATIONS, ['accepting_requests' => true], $otherHeader)->assertForbidden();
         $this->patchJson(self::PROFILE, ['phone' => null, 'pharmacy_id' => $second->id])->assertUnprocessable();
-        $second->users()->attach($staff, ['role' => 'pharmacy_staff']);
+        $first->users()->updateExistingPivot($staff->id, ['role' => User::ROLE_ADMIN]);
+        $second->users()->attach($staff, ['role' => User::ROLE_ADMIN]);
         $this->getJson(self::PROFILE)->assertUnprocessable();
         $this->getJson(self::PROFILE, $otherHeader)->assertOk()->assertJsonPath('data.id', $second->id);
 

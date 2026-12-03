@@ -33,7 +33,12 @@ class PharmacyProfileController
 
     public function show(Request $request): PharmacyProfileResource
     {
-        return PharmacyProfileResource::make($this->selectedPharmacy($request));
+        $pharmacy = $this->selectedPharmacy($request);
+        if ($request->user()->isDeveloper()) {
+            $pharmacy->load('license:id,pharmacy_id,status');
+        }
+
+        return PharmacyProfileResource::make($pharmacy);
     }
 
     public function update(UpdatePharmacyContactRequest $request, UpdatePharmacyProfile $profile): PharmacyProfileResource
@@ -57,8 +62,8 @@ class PharmacyProfileController
 
     private function selectedPharmacy(Request $request): Pharmacy
     {
-        return $this->access->resolve(
-            $request->user(), $request->header('X-Pharmacy-ID'), Pharmacy::MEMBERSHIP_ROLES, activeOnly: false,
+        return $this->access->resolveForOperations(
+            $request->user(), $request->header('X-Pharmacy-ID'), activeOnly: false, eligibleRoles: Pharmacy::MANAGEMENT_ROLES,
         );
     }
 }
